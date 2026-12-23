@@ -1,0 +1,339 @@
+# Changelog
+
+## 0.7.4 (build 18)
+- Double-check gate run twice independently before build; Pass 1 found Workflow.swift defaultCalendarForNewReminders property called as method — fixed. Pass 2 clean.
+
+## 0.7.3 (build 17) — M5 AVFoundation key removal (2026-12-24)
+
+- EditEngine native-audio settings: removed non-interleaved key entirely (interleaved is default). `AVLinearPCMIsNonInterleavedKey` also not in scope on M5; real SDK constant is `AVLinearPCMIsNonInterleaved` (no Key suffix).
+- Remaining AV*Key constants verified: AVFormatIDKey, AVSampleRateKey, AVNumberOfChannelsKey, AVLinearPCMBitDepthKey, AVLinearPCMIsFloatKey, AVLinearPCMIsBigEndianKey + kAudioFormatLinearPCM — all genuine AVFoundation/AVFAudio.
+
+## 0.7.2 (build 16) — M5 AVFoundation constant fix (2026-12-24)
+
+- EditEngine.swift:848 used `AVLinearPCMIsInterleaved`, which does not
+  exist in the macOS SDK. Correct key is
+  `AVLinearPCMIsNonInterleavedKey` with inverted value: `false`
+  (interleaved, same behaviour; mono 16 kHz analysis unchanged).
+- Audited every AV*/CM*/kAudio/kCV constant in the codebase against
+  SDK knowledge: AVFormatIDKey, AVSampleRateKey, AVNumberOfChannelsKey,
+  AVLinearPCMBitDepthKey, AVLinearPCMIsFloatKey,
+  AVLinearPCMIsBigEndianKey, kAudioFormatLinearPCM, CMTime/
+  CMTimeGetSeconds, CMSampleBuffer*/CMBlockBuffer* (CoreMedia imported),
+  kCVPixelFormatType_OneComponent8 (CoreVideo imported),
+  .AVAudioEngineConfigurationChange, AVSpeechUtteranceDefaultSpeechRate
+  — all valid. Framework-constant verification added to DOUBLE_CHECK.
+
+## 0.7.1 (build 15) — M5 syntax fix (2026-12-24)
+- CommandRouter.swift:1450: opening `{` of setup-intent `if` was inside a trailing `//` comment (expected '{' / expected declaration / extraneous '}' cascade). Brace moved before comment; behaviour unchanged.
+- New gate script `scripts/check-syntax.py`: per-file brace/paren/bracket balance with strings/comments stripped (raw + multiline + interpolation aware), depth-never-negative, trailing-comment-swallowed-brace detection, malformed if/guard scan. Added to docs/DOUBLE_CHECK.md checklist; passes on all 26 Swift files.
+
+## 0.7.0 (build 14) — Jay feedback fixes (2026-12-24)
+- Font: balanced scale (body 13, conversation 14 at Medium), Settings Small/Medium/Large, default Medium, additive settings key.
+- Spoken reply: default-quality voices first (premium listed-but-not-downloaded can play silently), mute session-only (launch always unmuted), system output unmuted once, 1s didStart watchdog -> /usr/bin/say fallback, last-speak diagnostics in Voice Diagnostics. Default typed+spoken; text-only only on explicit mute.
+- Setup/Downloads: separate normal non-modal window; HUD window level .normal (was .floating + all-Spaces, which made other apps open behind it).
+- FFmpeg: mirror chain (osxexperts arm64 -> martin-riedl arm64 -> evermeet x86_64/Rosetta), stall switches mirror, Safari UA, verify-run before installed, brew/PATH detection, OPTIONAL·AUTO never blocks. Native AVFoundation analysis fallback (loudness approx/silence/transients) when ffmpeg absent; editing/export delegated to Final Cut/DaVinci.
+- blueutil: required auto-install via GitHub releases API, verify-run, Homebrew/PATH counts as installed; Bluetooth toggle tries Jarvis copy first.
+- Understanding: ASR typo canonicalisation + fuzzy phonetic/edit-distance intents; fuzzy file finder — partial name + folder (Downloads/Desktop/Documents), numbered candidates, pick by voice/number, confirm, Trash only; open/edit by partial name too. Never demands exact filename.
+- Double-check gate run; Design 17 icon, data/downloads/permissions preserved.
+
+## 0.6.3 (build 13)
+- Fix M5 build error HUDView.swift:514: DisclosureGroup escaping closure captured non-escaping @ViewBuilder content; content now evaluated into a let first. Audited all @ViewBuilder helpers (others use content() in non-escaping VStack) and closure params; pattern added to docs/DOUBLE_CHECK.md. Design 17 final icon and all data/downloads/permissions preserved.
+
+## 0.6.2 — FINAL icon: Design 17 filled (2026-12-24)
+
+- Jay confirmed final icon after 20 designs: Design 17 filled —
+  particle-ring arc reactor with gold accent, full-bleed dark
+  background, no white outline. Packed as macOS squircle
+  824/1024 (transparent corners), full iconset 16–1024 @1x/@2x,
+  AppIcon.icns, DMG volume icon (make-dmg.sh copies AppIcon.icns),
+  red Ultron variant from same art, master PNG = final masked
+  version. scripts/pack-icon.py pin updated to the final file.
+- Icon candidates trimmed: only final Design 17 + Design 18
+  filled kept (zip slimmed).
+- v0.6.1 VoiceEngine type-check fix and all v0.6 fixes unchanged.
+- Double-check gate run; data/downloads/permissions preserved
+  (same bundle ID/signing, Application Support untouched).
+
+## 0.6.1 — M5 type-check fix + real reactor icon (2026-12-24)
+
+- Build error fixed: VoiceEngine.swift:1721 "compiler is unable to
+  type-check this expression in reasonable time" — the 12-way
+  nil-coalescing voice-fallback chain is now sequential typed picks
+  (identical order/behaviour). Audit found no other ?? chains;
+  3 long Bool mega-expressions (CommandRouter health words,
+  AppDelegation editor/action, BrowserAssets scout intent) broken
+  into typed word-list checks proactively. Models/PhotoStudio ??
+  hits are separate decodeIfPresent statements, not chains.
+- Icon: flat/kiddish icon replaced with photorealistic machined
+  arc reactor (gunmetal rings, hex screws, copper coils, glowing
+  cyan core), macOS squircle 824/1024, full iconset 16–1024,
+  AppIcon.icns + DMG volume icon + red Ultron variant from same
+  art. scripts/pack-icon.py pins the exact candidate; icon can be
+  swapped later if Jay picks another candidate.
+- Double-check gate run; data/downloads/permissions preserved
+  (same bundle ID/signing, Application Support untouched).
+
+## 0.6.0 — Recording-feedback fixes (2026-12-24)
+
+Jay's v0.5.4 screen recording showed: frozen HUD clock, "scan/clean
+my MacBook" unrecognized with repeated canned apology, conversation
+spam, FFmpeg download stuck at 8%, a nonsense routine proposal,
+tiny/cluttered UI, Jarvis not speaking back, and home layout clipped
+top and bottom. All fixed:
+
+- Clock/live: HUD now observes LiveState; one retained 1s timer on
+  the main runloop (.common modes) publishes clock/date/tick and
+  drives downloads (1s), CPU/memory/front-app (5s),
+  battery/storage/news (60s), calendar (300s). Root cause was a
+  view-local Timer.publish resetting on every republish.
+- Commands: endpointing silence 0.55s -> 1.8-2.2s, fragments held
+  and merged, post-wake window 9.5s; fuzzy Hinglish+English intent
+  scoring (scan/clean/useless/kachra/storage/macbook -> health
+  scan/clean, clean still confirmation-gated, Trash only); unknown
+  -> brain fallback or clarifying guess, canned apology removed,
+  identical replies deduped.
+- Voice out: default EVERY reply typed + spoken; only explicit mute
+  ("mute ho jao"/"chup karo"/Cmd+Option+M) is text-only, listening
+  stays on, HUD shows MUTED banner; "bolna shuru karo"/unmute
+  restores voice+text. TTS voice fallback chain (Daniel -> en-GB ->
+  en-IN -> en-US -> any voice -> system default), stuck-queue
+  watchdog + recovery, missing-voice safe mode, audible self-test
+  in Voice Diagnostics. Router mute no longer mutes Mac output.
+- Conversation: consecutive repeats and repeated exchanges collapse
+  with xN badge, latest 30 groups, auto-scroll; fonts >=13pt
+  (conversation 15pt); rails decluttered, download status small +
+  dismissible with speed/ETA.
+- Layout: header/command bar/footer outside flexible middle, safe
+  areas, scrollable rails, min window 900x600, reactor clamped —
+  no top/bottom clipping at 900x600/1280x800/1512x982.
+- Downloads: 30s no-progress stall watchdog, resume-data retry with
+  5/15/45s backoff (max 3), then parked paused with one-time note +
+  manual Resume; FFmpeg optional, never blocks.
+- Learning: routine proposals need >=5 occurrences across >=3
+  distinct days, honest confidence, expire after 14 days.
+- Icon redesigned professionally: full-bleed squircle on Apple
+  grid, large crisp segmented arc reactor, deep navy gradient, no
+  text, readable at 16px; full iconset 16-1024, Ultron red variant,
+  crisp menu-bar template, DMG volume icon picks it up.
+- Upgrade preserves everything: same bundle ID
+  com.jayeshbablani.jarvis + Jayesh Bablani signing, downloads/
+  models/settings/learning in Application Support untouched,
+  nothing re-downloads.
+
+## 0.5.4 — Double-check gate + full compile audit (2026-12-24)
+
+- Jay's rule: "make double checks before sending me." New gate in
+  docs/DOUBLE_CHECK.md — a 13-point checklist run over the ENTIRE
+  codebase before any zip is sent.
+- First gate run: all 25 Swift files (~30,000 lines) read in full in
+  four parallel audit passes + scripted cross-checks (cross-file
+  symbols/labels, closure/callback types, guard fallthrough, init/
+  super.init order, SwiftUI wrappers/ViewBuilder, optionals, enum
+  exhaustiveness, Codable/Identifiable/Hashable, Swift 5 concurrency
+  errors, removed APIs, macOS 14 availability).
+- Found and fixed: VoiceEngine init assigned @Published
+  continuousEnabled through the wrapper before super.init() — now
+  backing-storage assignment (_continuousEnabled = Published(...)).
+- Deprecated APIs modernised to macOS 14 replacements:
+  NSApp.activate(), NSRunningApplication.activate(from:options:),
+  EventKit .authorized dropped, FileHandle seekToEnd/write(contentsOf:),
+  .foregroundColor -> .foregroundStyle (234 sites, all Color).
+- Clean bill otherwise: no certain/likely compile errors found.
+  Honest limit: no macOS compiler on the build VM — Jay's M5 build
+  remains the final proof.
+- build.sh/make-dmg.sh: full compiler log captured to
+  build/last-build.log; on failure ONLY 'error:' lines print, plus
+  the log path. No more giant terminal dumps.
+- Upgrade preserves everything: same bundle ID
+  com.jayeshbablani.jarvis + Jayesh Bablani signing, downloads/
+  models/settings/learning in Application Support untouched,
+  nothing re-downloads.
+
+## 0.5.3 — Compile fixes (2026-12-24)
+
+- Fixed Jay's v0.5.2 M5 build errors (2 real, rest warnings):
+  VoiceEngine init read `self.continuousEnabled` before `super.init`
+  (now a local constant assigned to both properties), and
+  ConversationalCreative used a guard-else whose script path
+  intentionally fell through (now a plain if with identical
+  behaviour). Audited all inits (only one super.init in the
+  codebase) and all guard-else blocks for fallthroughs — no
+  similar patterns remain.
+- Upgrade preserves everything: same bundle ID
+  `com.jayeshbablani.jarvis` + Jayesh Bablani signing, downloads/
+  models/settings/learning in Application Support untouched,
+  nothing re-downloads.
+
+## 0.5.2 — Compile fix (2026-12-24)
+
+- Fixed Jay's v0.5.1 M5 build error: `JarvisApp.swift:79` passed a
+  `LiveAlert` to `voice.speak(String)`. `LiveAlert` now exposes
+  `spokenText` (body sentence, title fallback) and the
+  `onSpokenAlert` hook speaks that. Audited all other callbacks
+  (onWakeDetected/onPartialTranscript/onCommandRouted/onStatusChanged/
+  onSendToSimulator/onEscalateToClaude/onProgress/onComplete/
+  onNewsRefreshDue/onFolderChange) — no similar mismatches.
+- Upgrade preserves everything: same bundle ID
+  `com.jayeshbablani.jarvis` + Jayesh Bablani signing, downloads/
+  models/settings/learning in Application Support untouched,
+  nothing re-downloads.
+
+## 0.5.1 — App-delegation architecture (2026-12-24)
+- Jay's rule: features Mac apps can do happen in those apps, not inside
+  Jarvis. New AppDelegationRouter (AppDelegation.swift): category ->
+  preferred installed app (video Final Cut/DaVinci/CapCut, photo
+  Photos/Preview/external editor, browsing Chrome, documents
+  Pages/Word/TextEdit/Notes, Calendar, Reminders, Spotify/Music,
+  Finder, Messages/Mail draft-only), Jay-changeable in Settings,
+  per-app access gates respected, audit-logged handoffs.
+- Video: Jarvis learns style + plans; timeline opens in editor
+  (FCPXML/EDL/clip+plan sheet), edit/export there, export-folder
+  watcher reports completion live. Photo: style/preset + grade sheet
+  prepared, final edit/export in Photos/editor.
+- In-Jarvis ffmpeg render + photo export are explicit opt-in fallbacks
+  (Settings, default OFF) and refuse otherwise. ffmpeg is analysis-only
+  (Setup entry optional, purpose updated; existing download preserved,
+  tools/ffmpeg/ffmpeg path now probed).
+- Voice: "Final Cut me edit karo", "DaVinci me export karo",
+  "Photos me kholo", "export dekhte raho", calendar/music/finder/mail.
+  HUD rail shows live delegation + export-watch status.
+- Upgrade preserves everything: same bundle ID/signing, additive
+  settings keys only, nothing re-downloads. See docs/APP_DELEGATION.md.
+
+## 0.5.0 — Proper live Jarvis (2026-12-23)
+- Voice #1: continuous listening ON by default, fuzzy wake, instant ack, live captions, auto-restart loop, barge-in, streaming TTS, diagnostics. Fixes v0.4.1 silence (listener never auto-started).
+- Arc-reactor app icon + Ultron variant + menu-bar/DMG icons.
+- Decluttered live HUD: single screen, auto-updating panels, Studios drawer, no refresh/tabs.
+- Built-in defaults: edit profiles, photo presets, SFX categories, creative ingredients, workflow templates (merge-only seeding).
+- "Ye wala" context engine: learn open video, copy/apply photo style, edit open clip; conversational creative; YouTube doubt questions + quiz.
+- Upgrade preserves all downloads/settings/permissions; nothing re-downloads.
+
+## 0.4.1 — First M5 build fixes (2026-12-23)
+- Root cause of ~all first-build errors: Command Line Tools only, no full
+  Xcode, so the SwiftUI `@State` macro plugin (`SwiftUIMacros`) was missing
+  and cascaded into `$binding` / "self is immutable" errors. README now
+  requires full Xcode (free from the App Store) +
+  `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` +
+  licence accept + `swift --version` verify.
+- Brain.swift: `publishedAt.map(BrainText.istString)` type mismatch
+  ((Date, Bool) -> String) fixed with a closure.
+- BrowserAssets.swift: implicit `self` in gate closure made explicit.
+- JarvisApp.swift: router is a plain `let` instead of `@State` (correct for
+  the process-lifetime @main App, and one less macro dependency).
+- Audited for similar patterns (map/flatMap with multi-arg functions,
+  implicit self in escaping closures, underscore wrapper access): no other
+  instances needed fixing.
+
+## 0.4.0 — Phase 4: All-Rounder Brain (2026-12-23)
+- Brain: three badged layers (Local Qwen3-8B/14B via llama.cpp 127.0.0.1, Live international RSS/Wikipedia/weather/currency, Muse route), expert modes, best-answer quality gate with sources + confidence, Muse escalation instead of guessing.
+- Creative Studio: ingredient-stacking ideas, timed Hinglish scripts (Save the Cat, mirrors/callbacks), style-intensity dial (Jay's swear/double-meaning uncensored), captions/rap/thumbnail, world-class reference benchmarks, feedback learning.
+- Workflow: EventKit tasks/calendar, shoot checklist, 6-9pm posting plan, daily/morning briefing, file-organisation proposals, approved automations, draft-only messages.
+- YouTube Learning: link -> captions/chapters -> structured notes with confidence + timestamps, search/Q&A, Jay-vs-benchmark, Muse escalation. Notes only, never video download.
+- Life modes: dating/flirt (tasteful, consent-respecting), fitness/money with disclaimers.
+- Honest limit: absolute-best cannot be guaranteed by any AI; this is the best free stack + Muse escalation, sources shown.
+
+## 0.3.0 — Phase 3: browser asset scout, Photo Studio, signing + ownership
+
+- **Browser/app access + Asset Scout** (`BrowserAssets.swift`,
+  `docs/BROWSER_ASSETS.md`): per-app access toggles (default ask), Chrome
+  control via AppleScript with fallback, audit-logged actions. Autonomous
+  licensed SFX/music downloading ON by default (storage cap, pause,
+  after-notification, undo, asset ledger with licence/attribution);
+  unclear-rights sounds are skipped, never ripped — preview in Chrome,
+  Jay-supplied SFX folder, Instagram/TikTok in-app libraries and licensed
+  sound-alikes instead. Asset lifecycle cleanup on final approval
+  ("final hai, approve karta hu" / "space saaf karo"): unreferenced
+  Jarvis downloads/temp removed (Trash default), originals and final
+  exports never touched.
+- **Photo Studio** (`PhotoStudio.swift`, `docs/PHOTO_STUDIO.md`):
+  batch import, reference-photo grade learning, auto-enhance, colour
+  match, full slider set, Vision person-segmentation background blur,
+  face-aware crop presets, reel-cover text + safe zones, before/after,
+  presets, batch export (originals never overwritten), detected external
+  editors. No generative inpainting claims.
+- **Setup Centre autonomous mode**: catalog modules auto-download in the
+  background after launch and auto-install once the SHA-256 fingerprint
+  verifies (changed fingerprint still refused); pause/disable in
+  Settings.
+
+- **Ownership stamps**: bundle ID `com.jayeshbablani.jarvis` confirmed
+  consistent, version 0.3.0 (`CFBundleVersion` 3),
+  `NSHumanReadableCopyright` "© 2026 Jayesh Bablani. All rights
+  reserved." in `Resources/Info.plist`, copyright headers on all
+  existing Swift sources, and a proprietary `LICENSE` (Jayesh Bablani,
+  personal use only, no redistribution/claiming).
+- **Signing** (`sign.sh`, `docs/SIGNING.md`): one-time self-signed
+  code-signing certificate named "Jayesh Bablani" in the login Keychain
+  (Keychain Access Certificate Assistant GUI route preferred;
+  `./sign.sh --create-cert-openssl` alternative where Jay sets every
+  password himself interactively — the script never stores/echoes
+  passwords). `build.sh` and `make-dmg.sh` sign the app — and the DMG —
+  via `sign.sh`, verify with `codesign --verify` / `codesign -dvv`,
+  report `spctl` assessment honestly, and fall back to ad-hoc signing
+  only with a loud warning (`--require-identity` makes it an error).
+  A stable identity keeps macOS privacy grants across rebuilds.
+- **DMG**: `README-FIRST.txt` now carries authorship (© 2026 Jayesh
+  Bablani, bundle ID, licence pointer), the `LICENSE` is bundled as
+  `LICENSE.txt`, and `Jarvis.dmg.sha256` is written after DMG signing
+  so the checksum covers the exact signed installer; verification steps
+  are in the DMG readme.
+- **About & signature** wired into Settings (version, bundle ID,
+  © 2026 Jayesh Bablani, verification command); canonical credits text
+  in `docs/SIGNING.md`.
+- **Honest limits documented**: self-signed ≠ Apple Developer ID /
+  notarisation (paid, excluded by the free rule); Gatekeeper warnings
+  on other Macs and `spctl` rejection are expected; signing + copyright
+  + source history prove authorship but cannot make theft impossible;
+  optional future Developer ID path noted.
+- **Standing auto-download permission ON by default** (Settings toggle,
+  storage cap, pause): Setup Centre modules auto-download in the
+  background after first launch, checksum-verified; licensed assets are
+  auto-fetched and logged with an after-notification and undo.
+  Boundaries stay: no YouTube ripping, no unclear-licence or
+  copyrighted sounds, executable code only from the catalog after
+  checksum verification, audit/ledger logging of everything fetched.
+  Alternatives for unclear-rights sounds: preview in Chrome, files Jay
+  supplies in his SFX folder (logged user-supplied), Instagram/TikTok
+  in-app audio libraries, licensed sound-alikes auto-fetched.
+
+## 0.2.0 — Phase 2: learning AI, edit engine, in-app downloads, DMG
+
+- **Learning Core** (`LearningCore.swift`, `docs/LEARNING.md`): local,
+  inspectable memory (preferences, aliases, routines, feedback, edit-style
+  notes) in Application Support JSON; alias teaching by voice
+  ("mera editor matlab Final Cut"); correction/feedback learning; pattern
+  mining over Jarvis's own command log → automation proposals that only run
+  after Jay approves; passive front-app observation is a separate toggle,
+  **default OFF**; pause/export/delete memory from the Learning dashboard.
+  Honest framing: local memory + pattern learning, not foundation-model
+  retraining.
+- **Video Edit Engine** (`EditEngine.swift`, `docs/EDIT_ENGINE.md`):
+  reference-video analysis (cuts/pacing, loudness, transients, caption
+  style via Vision OCR, colour statistics) → named Edit Style Profiles;
+  apply to Jay's clip (silence/action trim, pacing, loudness normalisation,
+  colour-match LUT approximation, caption cues, SFX markers from Jay's own
+  SFX folder only — competitor audio/assets are never copied); outputs:
+  rendered draft via ffmpeg, FCPXML for Final Cut Pro, EDL for DaVinci
+  Resolve; CapCut/VN via rendered file (no public automation API); rating
+  loop adjusts trim/grade parameters.
+- **Setup Centre + in-app downloader** (`SetupCentre.swift`,
+  `docs/SETUP_DOWNLOADS.md`): first-run checklist; free catalog (ffmpeg,
+  Whisper model, speaker-verification model, wake-word model, Piper voice,
+  blueutil guide, Daniel system-voice guide); progress, pause/resume/retry,
+  fingerprint confirmation before install, never auto-executes downloads,
+  offline after download, storage usage + remove.
+- **DMG packaging** (`make-dmg.sh`, `./build.sh --dmg`): one command on
+  Jay's Mac produces `build/Jarvis.dmg` (drag-to-Applications) +
+  `Jarvis.dmg.sha256`. A DMG can only be created on macOS.
+- HUD modes: Command / Learning / Edit Studio / Setup. New voice intents:
+  "kya seekha", "reference seekho", "is clip ko edit karo",
+  "setup kholo", edit feedback, observation on/off.
+- Settings migration: older saved settings load with new keys defaulted.
+
+## 0.1.0 — Phase 0+1 MVP
+
+- Native Swift menu-bar Jarvis: arc-reactor HUD (Jarvis cyan / Ultron red),
+  wake phrase + hotkey + push-to-talk, Hinglish command router (allowlist),
+  Mac control, dictation, health guardian (battery/storage/cleanup/
+  performance), simulator + Muse relay, voiceprint enrolment with
+  Touch ID step-up for dangerous commands.

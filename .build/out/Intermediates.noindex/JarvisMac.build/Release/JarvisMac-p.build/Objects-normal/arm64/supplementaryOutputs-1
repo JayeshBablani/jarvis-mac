@@ -1,0 +1,11 @@
+{
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/AppDelegation.swift" : {
+    "abi-baseline-json" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac.abi.json",
+    "const-values" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary.swiftconstvalues",
+    "dependencies" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary.d",
+    "diagnostics" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary.dia",
+    "swiftdoc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac.swiftdoc",
+    "swiftmodule" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac.swiftmodule",
+    "swiftsourceinfo" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac.swiftsourceinfo"
+  }
+}

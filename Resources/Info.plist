@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Jarvis</string>
+	<key>CFBundleExecutable</key>
+	<string>JarvisMac</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.jayeshbablani.jarvis</string>
+	<key>CFBundleName</key>
+	<string>Jarvis</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.7.4</string>
+	<key>CFBundleVersion</key>
+	<string>18</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Jarvis uses Apple Events to control apps you ask it to open or quit, and to perform system actions you confirm.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Jarvis reads your calendar to brief your day, shoot schedule and posting plan. Calendar data stays on this Mac.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Jarvis reads your calendar to brief your day and shoot schedule.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Jayesh Bablani. All rights reserved.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Jarvis listens for your wake phrase and voice commands on this Mac. Audio is processed on-device where supported and is not uploaded by Jarvis.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Jarvis manages your tasks and reminders when you ask, so your workflow stays handled hands-free.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Jarvis manages tasks and reminders you ask it to handle.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Jarvis converts your spoken commands to text on this Mac so it can open apps, dictate, and control your MacBook by voice.</string>
+</dict>
+</plist>

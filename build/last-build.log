@@ -1,0 +1,195 @@
+Building for production...
+[Planning deferred tasks]
+[16 / 21]
+[17 / 22] JarvisMac-product
+[29 / 107]
+[39 / 107]
+[42 / 107]
+[50 / 107]
+[54 / 107]
+[60 / 107]
+[65 / 107]
+[66 / 107]
+[82 / 107]
+[86 / 107]
+[93 / 107]
+[99 / 107]
+[100 / 107]
+[101 / 107]
+error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd /Users/jay/Downloads
+    
+[103 / 107] JarvisMac-product
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/BrowserAssets.swift:692:34: [1;33mwarning: [1;39mmain actor-isolated static property 'audioLibraryURL' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode[0;0m
+ [0;36m304 |[0;0m enum ChromeControl {
+ [0;36m305 |[0;0m 
+ [0;36m306 |[0;0m     static let audioLibraryURL = URL(string: "https://www.youtube.com/audiolibrary")!
+     [0;36m|[0;0m                `- [1;39mnote: [1;39mstatic property declared here[0;0m
+ [0;36m307 |[0;0m 
+ [0;36m308 |[0;0m     static let audioLibraryGuidance =
+     [0;36m:[0;0m
+ [0;36m684 |[0;0m /// Downloads watcher so the file Jay saves is filed + ledgered.
+ [0;36m685 |[0;0m enum LicensedSearch {
+ [0;36m686 |[0;0m     static func url(source: LicensedSource, need: AssetNeed) -> URL? {
+     [0;36m|[0;0m                 `- [1;39mnote: [1;39madd '@MainActor' to make static method 'url(source:need:)' part of global actor 'MainActor'[0;0m
+ [0;36m687 |[0;0m         let query = need.query
+ [0;36m688 |[0;0m         switch source {
+     [0;36m:[0;0m
+ [0;36m690 |[0;0m             // The library has no public query parameter; Jay searches
+ [0;36m691 |[0;0m             // inside it (guidance text explains the attribution filter).
+ [0;36m692 |[0;0m             return ChromeControl.audioLibraryURL
+     [0;36m|[0;0m                                  `- [1;33mwarning: [1;39mmain actor-isolated static property 'audioLibraryURL' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode[0;0m
+ [0;36m693 |[0;0m         case .pixabay:
+ [0;36m694 |[0;0m             let slug = query.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? query
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/BrowserAssets.swift:1587:13: [1;33mwarning: [1;39mcapture of 'centre' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+[0;36m1585 |[0;0m                 identifier: "jarvis-asset-\(UUID().uuidString)",
+[0;36m1586 |[0;0m                 content: content, trigger: nil)
+[0;36m1587 |[0;0m             centre.add(request)
+     [0;36m|[0;0m             `- [1;33mwarning: [1;39mcapture of 'centre' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+[0;36m1588 |[0;0m         }
+[0;36m1589 |[0;0m         BrowserAssetAudit.log("asset notify \"\(title)\" — \(body)")
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: [1;39mnote: [1;39mclass 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m37 |[0;0m 
+ [0;36m38 |[0;0m API_AVAILABLE(macos(10.14), ios(10.0), watchos(3.0), tvos(10.0))
+ [0;36m39 |[0;0m @interface UNUserNotificationCenter : NSObject
+    [0;36m|[0;0m            `- [1;39mnote: [1;39mclass 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m40 |[0;0m 
+ [0;36m41 |[0;0m // The delegate can only be set from an application
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/BrowserAssets.swift:9:1: [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+   [0;36m7 |[0;0m import SwiftUI
+   [0;36m8 |[0;0m import AppKit
+   [0;36m9 |[0;0m import UserNotifications
+     [0;36m|[0;0m `- [1;33mwarning: [1;39madd '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications'[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import\AddPreconcurrencyImport]8;;\]
+  [0;36m10 |[0;0m 
+  [0;36m11 |[0;0m // MARK: - BrowserAssets (Module A: app access, Chrome control, Asset Scout)
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift:1811:30: [1;33mwarning: [1;39m'tracks(withMediaType:)' was deprecated in macOS 13.0: Use loadTracks(withMediaType:) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1809 |[0;0m         var width = 1080, height = 1920
+[0;36m1810 |[0;0m         var fps = 30.0
+[0;36m1811 |[0;0m         if let track = asset.tracks(withMediaType: .video).first {
+     [0;36m|[0;0m                              `- [1;33mwarning: [1;39m'tracks(withMediaType:)' was deprecated in macOS 13.0: Use loadTracks(withMediaType:) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1812 |[0;0m             let applied = track.naturalSize.applying(track.preferredTransform)
+[0;36m1813 |[0;0m             width = max(2, Int(abs(applied.width).rounded()))
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift:1812:33: [1;33mwarning: [1;39m'naturalSize' was deprecated in macOS 13.0: Use load(.naturalSize) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1810 |[0;0m         var fps = 30.0
+[0;36m1811 |[0;0m         if let track = asset.tracks(withMediaType: .video).first {
+[0;36m1812 |[0;0m             let applied = track.naturalSize.applying(track.preferredTransform)
+     [0;36m|[0;0m                                 `- [1;33mwarning: [1;39m'naturalSize' was deprecated in macOS 13.0: Use load(.naturalSize) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1813 |[0;0m             width = max(2, Int(abs(applied.width).rounded()))
+[0;36m1814 |[0;0m             height = max(2, Int(abs(applied.height).rounded()))
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift:1812:60: [1;33mwarning: [1;39m'preferredTransform' was deprecated in macOS 13.0: Use load(.preferredTransform) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1810 |[0;0m         var fps = 30.0
+[0;36m1811 |[0;0m         if let track = asset.tracks(withMediaType: .video).first {
+[0;36m1812 |[0;0m             let applied = track.naturalSize.applying(track.preferredTransform)
+     [0;36m|[0;0m                                                            `- [1;33mwarning: [1;39m'preferredTransform' was deprecated in macOS 13.0: Use load(.preferredTransform) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1813 |[0;0m             width = max(2, Int(abs(applied.width).rounded()))
+[0;36m1814 |[0;0m             height = max(2, Int(abs(applied.height).rounded()))
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift:1815:22: [1;33mwarning: [1;39m'nominalFrameRate' was deprecated in macOS 13.0: Use load(.nominalFrameRate) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1813 |[0;0m             width = max(2, Int(abs(applied.width).rounded()))
+[0;36m1814 |[0;0m             height = max(2, Int(abs(applied.height).rounded()))
+[0;36m1815 |[0;0m             if track.nominalFrameRate > 0 { fps = Double(track.nominalFrameRate) }
+     [0;36m|[0;0m                      `- [1;33mwarning: [1;39m'nominalFrameRate' was deprecated in macOS 13.0: Use load(.nominalFrameRate) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1816 |[0;0m         }
+[0;36m1817 |[0;0m         let duration = CMTimeGetSeconds(asset.duration)
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift:1815:64: [1;33mwarning: [1;39m'nominalFrameRate' was deprecated in macOS 13.0: Use load(.nominalFrameRate) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1813 |[0;0m             width = max(2, Int(abs(applied.width).rounded()))
+[0;36m1814 |[0;0m             height = max(2, Int(abs(applied.height).rounded()))
+[0;36m1815 |[0;0m             if track.nominalFrameRate > 0 { fps = Double(track.nominalFrameRate) }
+     [0;36m|[0;0m                                                                `- [1;33mwarning: [1;39m'nominalFrameRate' was deprecated in macOS 13.0: Use load(.nominalFrameRate) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1816 |[0;0m         }
+[0;36m1817 |[0;0m         let duration = CMTimeGetSeconds(asset.duration)
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift:1817:47: [1;33mwarning: [1;39m'duration' was deprecated in macOS 13.0: Use load(.duration) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1815 |[0;0m             if track.nominalFrameRate > 0 { fps = Double(track.nominalFrameRate) }
+[0;36m1816 |[0;0m         }
+[0;36m1817 |[0;0m         let duration = CMTimeGetSeconds(asset.duration)
+     [0;36m|[0;0m                                               `- [1;33mwarning: [1;39m'duration' was deprecated in macOS 13.0: Use load(.duration) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1818 |[0;0m         return ClipInfo(width: width, height: height, fps: fps,
+[0;36m1819 |[0;0m                         duration: duration.isFinite ? duration : 0,
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift:1820:42: [1;33mwarning: [1;39m'tracks(withMediaType:)' was deprecated in macOS 13.0: Use loadTracks(withMediaType:) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1818 |[0;0m         return ClipInfo(width: width, height: height, fps: fps,
+[0;36m1819 |[0;0m                         duration: duration.isFinite ? duration : 0,
+[0;36m1820 |[0;0m                         hasAudio: !asset.tracks(withMediaType: .audio).isEmpty)
+     [0;36m|[0;0m                                          `- [1;33mwarning: [1;39m'tracks(withMediaType:)' was deprecated in macOS 13.0: Use loadTracks(withMediaType:) instead[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m1821 |[0;0m     }
+[0;36m1822 |[0;0m 
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/HUDView.swift:1520:13: [1;33mwarning: [1;39mvariable 'context' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\]
+[0;36m1518 |[0;0m 
+[0;36m1519 |[0;0m     private func draw(context: GraphicsContext, size: CGSize, time: Double) {
+[0;36m1520 |[0;0m         var context = context
+     [0;36m|[0;0m             `- [1;33mwarning: [1;39mvariable 'context' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\]
+[0;36m1521 |[0;0m         let center = CGPoint(x: size.width / 2, y: size.height / 2)
+[0;36m1522 |[0;0m         let radius = min(size.width, size.height) / 2 - 6
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/LiveState.swift:193:55: [1;33mwarning: [1;39mtrailing closure in this context is confusable with the body of the statement; pass as a parenthesized argument to silence this warning[0;0m
+[0;36m191 |[0;0m     /// line that says the item is optional and resumable.
+[0;36m192 |[0;0m     var downloadSummaryText: String {
+[0;36m193 |[0;0m         if let paused = downloadDetails.values.sorted { $0.id < $1.id }.first(where: { $0.isPausedAfterStall }) {
+    [0;36m|[0;0m                                                       `- [1;33mwarning: [1;39mtrailing closure in this context is confusable with the body of the statement; pass as a parenthesized argument to silence this warning[0;0m
+[0;36m194 |[0;0m             return "\(paused.name) paused at \(Int((paused.progress * 100).rounded()))% — optional, Resume in Setup Centre"
+[0;36m195 |[0;0m         }
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/LiveState.swift:199:55: [1;33mwarning: [1;39mtrailing closure in this context is confusable with the body of the statement; pass as a parenthesized argument to silence this warning[0;0m
+[0;36m197 |[0;0m         let pct = Int(((overallDownloadProgress ?? 0) * 100).rounded())
+[0;36m198 |[0;0m         var text = "\(activeDownloadCount) downloading · \(pct)%"
+[0;36m199 |[0;0m         if let active = downloadDetails.values.sorted { $0.id < $1.id }.first(where: { !$0.isPausedAfterStall }) {
+    [0;36m|[0;0m                                                       `- [1;33mwarning: [1;39mtrailing closure in this context is confusable with the body of the statement; pass as a parenthesized argument to silence this warning[0;0m
+[0;36m200 |[0;0m             if active.isStalled {
+[0;36m201 |[0;0m                 text += " · stalled — auto-retry \(active.retryAttempt)/\(DownloadManager.maxStallRetries)"
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Models.swift:347:13: [1;33mwarning: [1;39mresult of 'try?' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m345 |[0;0m         let line = "[\(stamp)] \(message)\n"
+[0;36m346 |[0;0m         if let handle = try? FileHandle(forWritingTo: fileURL) {
+[0;36m347 |[0;0m             [4;39mtry? handle.seekToEnd()[0;0m
+    [0;36m|[0;0m             `- [1;33mwarning: [1;39mresult of 'try?' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m348 |[0;0m             try? handle.write(contentsOf: Data(line.utf8))
+[0;36m349 |[0;0m             try? handle.close()
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/SetupCentre.swift:122:113: [1;33mwarning: [1;39mmain actor-isolated static property 'maxStallRetries' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode[0;0m
+ [0;36m120 |[0;0m                 return "\(pct)% · slow — kuch der se koi data nahi aa raha"
+ [0;36m121 |[0;0m             }
+ [0;36m122 |[0;0m             return "\(pct)% · stalled (koi data nahi aa raha) — auto-retry \(retryAttempt)/\(DownloadManager.maxStallRetries)"
+     [0;36m|[0;0m                                                                                                              `- [1;33mwarning: [1;39mmain actor-isolated static property 'maxStallRetries' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode[0;0m
+ [0;36m123 |[0;0m         }
+ [0;36m124 |[0;0m         var text = "\(pct)%"
+     [0;36m:[0;0m
+ [0;36m157 |[0;0m     // sitting at a frozen percentage forever (v0.5.4: FFmpeg 8%).
+ [0;36m158 |[0;0m     static let stallTimeoutSeconds: TimeInterval = 30
+ [0;36m159 |[0;0m     static let maxStallRetries = 3
+     [0;36m|[0;0m                `- [1;39mnote: [1;39mstatic property declared here[0;0m
+ [0;36m160 |[0;0m     static let stallBackoffSeconds: [TimeInterval] = [5, 15, 45]
+ [0;36m161 |[0;0m     private static let watchdogIntervalSeconds: TimeInterval = 5
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/VoiceEngine.swift:2246:17: [1;33mwarning: [1;39mconformance of 'AsyncIterator' to protocol 'AsyncIteratorProtocol' may be isolated and cannot be passed to @concurrent context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/isolated-conformances\IsolatedConformances]8;;\]
+[0;36m2244 |[0;0m         Task { [weak self] in
+[0;36m2245 |[0;0m             do {
+[0;36m2246 |[0;0m                 for try await chunk in chunks {
+     [0;36m|[0;0m                 `- [1;33mwarning: [1;39mconformance of 'AsyncIterator' to protocol 'AsyncIteratorProtocol' may be isolated and cannot be passed to @concurrent context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/isolated-conformances\IsolatedConformances]8;;\]
+[0;36m2247 |[0;0m                     guard let self else { return }
+[0;36m2248 |[0;0m                     self.enqueueSpeechChunk(chunk)
+
+/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Workflow.swift:363:40: [1;31merror: [1;39mfunction produces expected type 'EKCalendar?'; did you mean to call it with '()'?[0;0m
+ [0;36m361 |[0;0m             reminder.addAlarm(EKAlarm(absoluteDate: due))
+ [0;36m362 |[0;0m         }
+ [0;36m363 |[0;0m         reminder.calendar = [4;39meventStore.defaultCalendarForNewReminders[0;0m
+     [0;36m|[0;0m                                        `- [1;31merror: [1;39mfunction produces expected type 'EKCalendar?'; did you mean to call it with '()'?[0;0m
+ [0;36m364 |[0;0m         do {
+ [0;36m365 |[0;0m             try eventStore.save(reminder, commit: true)
+
+[#AddPreconcurrencyImport]: <https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import>
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#IsolatedConformances]: <https://docs.swift.org/compiler/documentation/diagnostics/isolated-conformances>
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+Failed frontend command:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/AppDelegation.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Brain.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/BrowserAssets.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/CommandRouter.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/ContextEngine.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/ConversationalCreative.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/CreativeStudio.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Defaults.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/FuzzyFileFinder.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/HUDView.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/HealthModule.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/JarvisApp.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/LearningCore.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/LiveState.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Models.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Permissions.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/PhotoStudio.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/SettingsView.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/SetupCentre.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/SystemControl.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/VoiceDiagnosticsView.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/VoiceEngine.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Voiceprint.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Workflow.swift /Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/YouTubeLearning.swift -supplementary-output-file-map /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/supplementaryOutputs-1 -target arm64-apple-macos14.0 -disable-cross-import-overlay-search -swift-module-cross-import LocalAuthentication /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/LocalAuthentication.framework/Modules/LocalAuthentication.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import LocalAuthentication /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk/System/Library/Frameworks/LocalAuthentication.framework/Modules/LocalAuthentication.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import UserNotifications /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/UserNotifications.framework/Modules/UserNotifications.swiftcrossimport/AppIntents.swiftoverlay -swift-module-cross-import Vision /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Vision.framework/Modules/Vision.swiftcrossimport/FoundationModels.swiftoverlay -swift-module-cross-import Vision /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk/System/Library/Frameworks/Vision.framework/Modules/Vision.swiftcrossimport/FoundationModels.swiftoverlay -load-resolved-plugin /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-dependencies-1.json -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk -I /Users/jay/Downloads/jarvis-mac/.build/out/Products/Release -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib -F /Users/jay/Downloads/jarvis-mac/.build/out/Products/Release -F /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks -module-cache-path /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules -color-diagnostics -Xcc -fcolor-diagnostics -g -debug-info-format\=dwarf -dwarf-version\=4 -swift-version 5 -O -D SWIFT_PACKAGE -D Xcode -serialize-debugging-options -enable-experimental-feature DebugDescriptionMacro -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/jay/Downloads/jarvis-mac/.build/out/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/jay/Downloads -file-compilation-dir /Users/jay/Downloads -Xcc -ivfsstatcache -Xcc /Users/jay/Downloads/jarvis-mac/.build/out/SDKStatCaches.noindex/macosx27.3-26C57-a0facfad118c1a7a18f0aad9463f654960bbb079a850423d2fe444141f48ebf6.sdkstatcache -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -Xcc -I/Users/jay/Downloads/jarvis-mac/.build/out/Products/Release/include -Xcc -I/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/DerivedSources-normal/arm64 -Xcc -I/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/DerivedSources/arm64 -Xcc -I/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/DerivedSources -Xcc -DSWIFT_PACKAGE -no-auto-bridging-header-chaining -module-name JarvisMac -package-name jarvis_mac -const-gather-protocols-file /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac_const_extract_protocols.json -disable-clang-spi -clang-target arm64-apple-macos27.3 -target-sdk-version 27.3 -target-sdk-name macosx27.3 -in-process-plugin-server-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -enable-default-cmo -parse-as-library -num-threads 10 -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/AppDelegation.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Brain.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/BrowserAssets.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CommandRouter.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ContextEngine.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ConversationalCreative.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CreativeStudio.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Defaults.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/EditEngine.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/FuzzyFileFinder.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HUDView.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HealthModule.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisApp.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LearningCore.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LiveState.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Models.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Permissions.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/PhotoStudio.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SettingsView.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SetupCentre.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SystemControl.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceDiagnosticsView.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceEngine.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Voiceprint.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Workflow.o -o /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/YouTubeLearning.o -debug-module-path /Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac.swiftmodule -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/AppDelegation.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Brain.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/BrowserAssets.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CommandRouter.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ContextEngine.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ConversationalCreative.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CreativeStudio.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Defaults.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/EditEngine.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/FuzzyFileFinder.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HUDView.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HealthModule.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisApp.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LearningCore.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LiveState.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Models.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Permissions.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/PhotoStudio.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SettingsView.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SetupCentre.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SystemControl.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceDiagnosticsView.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceEngine.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Voiceprint.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Workflow.o -index-unit-output-path /JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/YouTubeLearning.o
+error: Build failed

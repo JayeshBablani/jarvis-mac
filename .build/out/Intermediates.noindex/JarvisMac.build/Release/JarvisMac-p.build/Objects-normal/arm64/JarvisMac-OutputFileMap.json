@@ -1,0 +1,141 @@
+{
+  "" : {
+    "const-values" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary.swiftconstvalues",
+    "dependencies" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary.d",
+    "diagnostics" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary.dia",
+    "emit-module-dependencies" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary-emit-module.dia",
+    "pch" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisMac-primary.swiftdeps"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/AppDelegation.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/AppDelegation.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/AppDelegation.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/AppDelegation.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Brain.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Brain.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Brain.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Brain.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/BrowserAssets.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/BrowserAssets.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/BrowserAssets.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/BrowserAssets.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/CommandRouter.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CommandRouter.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CommandRouter.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CommandRouter.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/ContextEngine.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ContextEngine.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ContextEngine.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ContextEngine.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/ConversationalCreative.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ConversationalCreative.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ConversationalCreative.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/ConversationalCreative.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/CreativeStudio.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CreativeStudio.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CreativeStudio.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/CreativeStudio.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Defaults.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Defaults.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Defaults.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Defaults.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/EditEngine.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/EditEngine.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/EditEngine.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/EditEngine.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/FuzzyFileFinder.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/FuzzyFileFinder.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/FuzzyFileFinder.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/FuzzyFileFinder.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/HUDView.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HUDView.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HUDView.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HUDView.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/HealthModule.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HealthModule.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HealthModule.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/HealthModule.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/JarvisApp.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisApp.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisApp.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/JarvisApp.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/LearningCore.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LearningCore.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LearningCore.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LearningCore.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/LiveState.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LiveState.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LiveState.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/LiveState.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Models.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Models.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Models.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Models.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Permissions.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Permissions.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Permissions.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Permissions.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/PhotoStudio.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/PhotoStudio.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/PhotoStudio.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/PhotoStudio.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/SettingsView.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SettingsView.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SettingsView.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SettingsView.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/SetupCentre.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SetupCentre.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SetupCentre.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SetupCentre.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/SystemControl.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SystemControl.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SystemControl.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/SystemControl.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/VoiceDiagnosticsView.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceDiagnosticsView.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceDiagnosticsView.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceDiagnosticsView.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/VoiceEngine.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceEngine.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceEngine.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/VoiceEngine.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Voiceprint.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Voiceprint.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Voiceprint.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Voiceprint.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/Workflow.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Workflow.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Workflow.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/Workflow.o"
+  },
+  "/Users/jay/Downloads/jarvis-mac/Sources/JarvisMac/YouTubeLearning.swift" : {
+    "index-unit-output-path" : "/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/YouTubeLearning.o",
+    "llvm-bc" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/YouTubeLearning.bc",
+    "object" : "/Users/jay/Downloads/jarvis-mac/.build/out/Intermediates.noindex/JarvisMac.build/Release/JarvisMac-p.build/Objects-normal/arm64/YouTubeLearning.o"
+  }
+}

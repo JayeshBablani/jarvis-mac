@@ -1,0 +1,29 @@
+Jarvis for Mac
+Copyright (c) 2026 Jayesh Bablani. All rights reserved.
+
+PROPRIETARY LICENSE — PERSONAL USE ONLY
+
+Jarvis for Mac (bundle identifier: com.jayeshbablani.jarvis), including its
+source code, scripts, documentation, artwork, and compiled builds, is the
+proprietary work of Jayesh Bablani.
+
+Permission is granted to Jayesh Bablani to use, copy, modify, build, sign,
+and install this software on his own Macs for his personal use.
+
+No other person is granted any right to use, copy, modify, distribute,
+redistribute, publish, sell, sublicense, or claim authorship or ownership
+of this software, in whole or in part, without the prior written permission
+of Jayesh Bablani.
+
+Third-party components that Jarvis may download or invoke at Jay's direction
+(for example ffmpeg, speech/speaker/wake-word models, and voices) remain
+under their own respective licences and are not covered by this licence.
+"Jarvis" here is Jayesh Bablani's personal project name; this software uses
+original artwork and contains no Marvel assets, and is not affiliated with
+or endorsed by Marvel, Disney, or Apple.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+JAYESH BABLANI BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
