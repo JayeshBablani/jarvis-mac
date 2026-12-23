@@ -1,0 +1,31 @@
+name: Build (macOS)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+      - name: Syntax gate
+        run: python3 scripts/check-syntax.py
+      - name: Swift release build
+        run: |
+          set -o pipefail
+          swift build -c release 2>&1 | tee build-ci.log
+      - name: Assemble app
+        if: success()
+        run: ./build.sh
+      - name: Upload log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-ci.log
+          retention-days: 14
