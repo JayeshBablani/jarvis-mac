@@ -360,7 +360,7 @@ final class WorkflowEngine: ObservableObject {
                 [.year, .month, .day, .hour, .minute], from: due)
             reminder.addAlarm(EKAlarm(absoluteDate: due))
         }
-        reminder.calendar = eventStore.defaultCalendarForNewReminders
+        reminder.calendar = eventStore.defaultCalendarForNewReminders()
         do {
             try eventStore.save(reminder, commit: true)
             statusLine = "Task add ho gaya, sir: \(clean)"
