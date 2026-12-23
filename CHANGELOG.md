@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.5 + macOS CI (build 19)
+- Added GitHub Actions macOS CI (`.github/workflows/build.yml`): real Apple-silicon `macos-latest` runner compiles `swift build -c release` + assembles app (ad-hoc signing fallback) on every push/PR/manual run; app artifact on success, full build log artifact on failure. Jay's rule: online Mac compile-check first, then send build. See docs/CI_MAC_CHECK.md (public repo = free but code visible; private = included compute, macOS ~10x Linux rate, $0 spending limit recommended). Added `.gitignore` (build output + signing material blocked). No Swift code change; v0.7.5 fix intact.
+
+## 0.7.5 (build 19)
+- M5 error Workflow.swift:363: restored `defaultCalendarForNewReminders()` — it IS a function (Apple EventKit docs); `defaultCalendarForNewEvents` is a property. v0.7.4 double-check audit wrongly removed the parentheses. Sorry Jay — audit error, gate rule added: never change API call form without doc evidence.
+
 ## 0.7.4 (build 18)
 - Double-check gate run twice independently before build; Pass 1 found Workflow.swift defaultCalendarForNewReminders property called as method — fixed. Pass 2 clean.
 
