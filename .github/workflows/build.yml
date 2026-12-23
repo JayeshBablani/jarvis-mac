@@ -18,7 +18,7 @@ jobs:
       - name: Swift release build
         run: |
           set -o pipefail
-          swift build -c release 2>&1 | tee build-ci.log
+          swift build -c release > build-ci.log 2>&1 || { grep -E 'error:' build-ci.log | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
       - name: Assemble app
         if: success()
         run: ./build.sh
