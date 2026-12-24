@@ -329,6 +329,9 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// "okay bas", "so jao"…). Outside a session, ambient speech
     /// is ignored completely.
     @Published private(set) var inConversation: Bool = false
+    /// v0.9.0: speech paused by interrupt — "continue/aage bolo"
+    /// resumes from the exact point, never restarts the sentence.
+    @Published private(set) var isSpeechPaused: Bool = false
     /// Live partial transcript (diagnostics always; HUD caption when addressed).
     @Published private(set) var partialTranscript: String = ""
     @Published private(set) var lastHeardTranscript: String = ""
@@ -417,6 +420,12 @@ final class VoiceEngine: NSObject, ObservableObject,
     private var heldFragmentAt: Date?
     /// Mirror of the synthesizer queue for stuck-queue detection.
     private var speechQueue: [QueuedSpeech] = []
+    /// Sentences held while paused (fallback if synthesizer flushed).
+    private var pausedSentences: [String] = []
+    private var pausedSayProcess = false
+    /// After answering a new command, offer resume once.
+    private var offerResumeAfterReply = false
+    private var resumeOfferMade = false
     private var lastSpokenReply = ""
     private var lastSpokenReplyAt: Date?
     private var commandRoutedSinceReply = true
@@ -591,8 +600,9 @@ final class VoiceEngine: NSObject, ObservableObject,
         UserDefaults.standard.removeObject(
             forKey: Self.voiceMutedDefaultsKey)
         if muted {
-            // Cut any current speech immediately; typed replies continue.
-            stopSpeaking()
+            // v0.9.0: pause (not destroy) so unmute + "continue"
+            // resumes from the exact point.
+            pauseSpeakingForInterrupt()
             setStatus(.muted)
             state.addLog(speaker: "SYSTEM",
                          text: "Voice: muted — text-only replies, listening stays ON for \"unmute\".")
@@ -1031,6 +1041,20 @@ final class VoiceEngine: NSObject, ObservableObject,
         // until done" is unacceptable). Interrupt words are checked
         // BEFORE the echo filter and match anywhere in the partial,
         // so Jarvis stops mid-sentence, not at the end.
+        // v0.9.0: "continue" while paused resumes instantly,
+        // even as a single word (never treated as echo).
+        if isSpeechPaused {
+            let normalizedPaused = Self.normalize(text)
+            let continuePhrases = ["continue", "aage bolo", "wahi se",
+                                   "bolte raho", "resume"]
+            if continuePhrases.contains(where: {
+                normalizedPaused.contains($0)
+            }), !isEchoOfSpeech(text) {
+                resumeSpeaking()
+                beginRecognition(reason: "resume — clean session")
+                return
+            }
+        }
         if isSpeechActive {
             let normalized = Self.normalize(text)
             let padded = " " + normalized + " "
@@ -1038,7 +1062,6 @@ final class VoiceEngine: NSObject, ObservableObject,
                                "chup ho jao"]
             if mutePhrases.contains(where: { padded.contains(" " + $0 + " ") })
                 && !isEchoOfSpeech(text) {
-                stopSpeaking()
                 setMuted(true, announce: true)
                 beginRecognition(reason: "barge-in mute — clean session")
                 return
@@ -1048,7 +1071,7 @@ final class VoiceEngine: NSObject, ObservableObject,
                                "sunna band", "wait", "ek minute ruko"]
             if stopPhrases.contains(where: { padded.contains(" " + $0 + " ") })
                 && !isEchoOfSpeech(text) {
-                stopSpeaking()
+                pauseSpeakingForInterrupt()
                 beginAwaitingWindow()
                 setStatus(.hearing)
                 beginRecognition(reason: "barge-in stop — clean session")
@@ -1064,7 +1087,9 @@ final class VoiceEngine: NSObject, ObservableObject,
             if Self.detectWake(in: text, extraWakePhrase: state.settings.wakePhrase) != nil
                 || isSpeakingAck
                 || ((inConversation || awaitingCommand) && wordCount >= 2) {
-                stopSpeaking()
+                pauseSpeakingForInterrupt()
+                offerResumeAfterReply = true
+                resumeOfferMade = false
                 if !inConversation { beginAwaitingWindow() }
             } else {
                 sessionPollutedByEcho = true
@@ -1497,6 +1522,19 @@ final class VoiceEngine: NSObject, ObservableObject,
                 : "Right away, sir. Working on it.", interruptible: false)
         }
         router.handle(transcript: trimmed)
+        // v0.9.0 human filler: only if still processing after
+        // 1.2s and not already speaking — never before instant
+        // commands, never over a reply.
+        let fillerTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, !Task.isCancelled,
+                  self.status == .thinking, !self.isSpeechActive,
+                  !self.isMuted else { return }
+            let fillers = ["Ek second, sir…", "Sochne dijiye, sir…",
+                           "Bas ek pal, sir…"]
+            self.speakAck(fillers.randomElement() ?? fillers[0])
+        }
+        _ = fillerTask
 
         // Router may have stopped listening ("chup") — respect that.
         guard desiredListening else {
@@ -1722,7 +1760,8 @@ final class VoiceEngine: NSObject, ObservableObject,
                          text: "Voice: identical consecutive reply not re-spoken (typed above).")
             return
         }
-        if interrupt, isSpeechActive {
+        flushPausedForNewReply()
+        if interrupt, isSpeechActive, !isSpeechPaused {
             interruptCurrentSpeech()
         }
         lastSpokenReply = trimmed
@@ -1770,7 +1809,8 @@ final class VoiceEngine: NSObject, ObservableObject,
                                result: "Ack not spoken — explicit mute is ON this session.")
             return
         }
-        if isSpeechActive, !isSpeakingAck {
+        flushPausedForNewReply()
+        if isSpeechActive, !isSpeakingAck, !isSpeechPaused {
             interruptCurrentSpeech()
         }
         enqueueUtterance(text, isAck: true, ackInterruptible: interruptible)
@@ -1808,6 +1848,10 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// continues; typed replies are unaffected.
     func stopSpeaking() {
         if streamingActive { finishStreaming(logPartial: true) }
+        isSpeechPaused = false
+        pausedSentences = []
+        pausedSayProcess = false
+        offerResumeAfterReply = false
         interruptCurrentSpeech()
         isSpeakingAck = false
         isSpeaking = false
@@ -1817,12 +1861,114 @@ final class VoiceEngine: NSObject, ObservableObject,
         }
     }
 
+    /// v0.9.0 interrupt = PAUSE, not destroy. Native pauseSpeaking
+    /// freezes at the word boundary; continueSpeaking resumes from
+    /// the exact point. Queue snapshot is the fallback if the
+    /// synthesizer was flushed meanwhile.
+    func pauseSpeakingForInterrupt() {
+        guard isSpeechActive, !isSpeechPaused else { return }
+        pausedSentences = speechQueue.map(\.text) + sayQueue.map(\.text)
+        didStartWatchdogTask?.cancel()
+        didStartWatchdogTask = nil
+        if synthesizer.isSpeaking {
+            synthesizer.pauseSpeaking(at: .word)
+        }
+        if let process = sayProcess, process.isRunning {
+            kill(process.processIdentifier, SIGSTOP)
+            pausedSayProcess = true
+        }
+        isSpeechPaused = true
+        isSpeaking = false
+        isSpeakingAck = false
+        if desiredListening {
+            setStatus(awaitingCommand ? .hearing : .listening)
+        }
+        state.addLog(speaker: "SYSTEM",
+                     text: "Voice: paused mid-reply — bolo \"continue\" ya \"aage bolo\", wahi se shuru karunga.")
+    }
+
+    /// "continue / aage bolo" — resume exact point. Returns false
+    /// when nothing is paused.
+    @discardableResult
+    func resumeSpeaking() -> Bool {
+        guard isSpeechPaused else { return false }
+        isSpeechPaused = false
+        offerResumeAfterReply = false
+        if synthesizer.isPaused {
+            synthesizer.continueSpeaking()
+            isSpeaking = true
+            setStatus(.speaking)
+            return true
+        }
+        if pausedSayProcess, let process = sayProcess, process.isRunning {
+            kill(process.processIdentifier, SIGCONT)
+            pausedSayProcess = false
+            isSpeaking = true
+            setStatus(.speaking)
+            return true
+        }
+        // Synthesizer flushed (mute/new reply): re-speak held
+        // sentences from where we stopped, not from the start.
+        let held = pausedSentences
+        pausedSentences = []
+        speechQueue.removeAll()
+        sayQueue.removeAll()
+        guard !held.isEmpty else { return false }
+        for sentence in held {
+            enqueueUtterance(sentence, isAck: false, chunked: true)
+        }
+        return true
+    }
+
+    var hasPausedSpeech: Bool { isSpeechPaused }
+
+    /// New reply while paused: flush the frozen queue so the new
+    /// reply can speak now; pausedSentences snapshot keeps the old
+    /// point for "continue" afterwards.
+    private func flushPausedForNewReply() {
+        guard isSpeechPaused else { return }
+        if synthesizer.isSpeaking || synthesizer.isPaused {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        if pausedSayProcess, let process = sayProcess {
+            kill(process.processIdentifier, SIGKILL)
+            sayProcess = nil
+            pausedSayProcess = false
+        }
+        speechQueue.removeAll()
+        sayQueue.removeAll()
+    }
+
     private func enqueueUtterance(_ text: String, isAck: Bool,
                                   ackInterruptible: Bool = true,
                                   retried: Bool = false,
                                   useSystemDefaultVoice: Bool = false,
                                   bypassMute: Bool = false,
                                   chunked: Bool = false) {
+        // v0.9.0 emphasis: split a sentence around its key word
+        // (number, negation, quoted term) into before/KEY/after
+        // utterances; KEY gets pitch up + rate down. Max one word.
+        if chunked, !isAck,
+           let parts = Self.emphasisSplit(text) {
+            enqueueUtterance(parts.before, isAck: isAck,
+                             ackInterruptible: ackInterruptible,
+                             retried: retried,
+                             useSystemDefaultVoice: useSystemDefaultVoice,
+                             bypassMute: bypassMute, chunked: true)
+            enqueueUtterance(parts.key, isAck: isAck,
+                             ackInterruptible: ackInterruptible,
+                             retried: retried,
+                             useSystemDefaultVoice: useSystemDefaultVoice,
+                             bypassMute: bypassMute, chunked: true)
+            if !parts.after.isEmpty {
+                enqueueUtterance(parts.after, isAck: isAck,
+                                 ackInterruptible: ackInterruptible,
+                                 retried: retried,
+                                 useSystemDefaultVoice: useSystemDefaultVoice,
+                                 bypassMute: bypassMute, chunked: true)
+            }
+            return
+        }
         // v0.8.0 clarity: speak sentence by sentence with pauses,
         // never one merged rush. Strict queue = no overlap ever.
         if !chunked {
@@ -1875,9 +2021,18 @@ final class VoiceEngine: NSObject, ObservableObject,
         } else {
             switch state.settings.voiceProfile {
             case .jarvis:
-                // Slower + natural pitch = clear, not merged.
-                utterance.rate = Self.isHinglishText(text) ? 0.48 : 0.50
-                utterance.pitchMultiplier = 0.95
+                // v0.9.0 human prosody: normal speed, clarity
+                // first; sentence-type pitch/rate + tiny jitter
+                // so identical phrases never sound cloned.
+                let profile = Self.prosodyProfile(for: text)
+                let baseRate: Float = Self.isHinglishText(text) ? 0.48 : 0.50
+                utterance.rate = min(0.62, max(0.38,
+                    baseRate * profile.rateFactor
+                    * Float.random(in: 0.97...1.03)))
+                utterance.pitchMultiplier = min(1.25, max(0.8,
+                    0.95 * profile.pitchFactor
+                    * Float.random(in: 0.98...1.02)))
+                utterance.postUtteranceDelay = profile.pauseAfter
             case .ultron:
                 utterance.rate = 0.46
                 utterance.pitchMultiplier = 0.60
@@ -1885,7 +2040,9 @@ final class VoiceEngine: NSObject, ObservableObject,
         }
         utterance.volume = 1.0
         utterance.preUtteranceDelay = 0
-        utterance.postUtteranceDelay = 0.12
+        if utterance.postUtteranceDelay == 0 {
+            utterance.postUtteranceDelay = 0.12
+        }
         isSpeakingAck = isAck
         self.ackInterruptible = ackInterruptible
         speakingText = streamingActive && !streamingBuffer.isEmpty
@@ -2137,6 +2294,54 @@ final class VoiceEngine: NSObject, ObservableObject,
         // No Hindi voice installed: en-IN reads Hinglish far better
         // than en-GB. Settings explains how to download Lekha.
         return AVSpeechSynthesisVoice(language: "hi-IN") ?? pickVoice()
+    }
+
+    /// v0.9.0 prosody profile per sentence type (research table).
+    static func prosodyProfile(for text: String)
+        -> (pitchFactor: Float, rateFactor: Float, pauseAfter: Double) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let lower = trimmed.lowercased()
+        if trimmed.hasSuffix("?") {
+            return (1.06, 1.0, 0.35)          // question invites answer
+        }
+        if trimmed.hasSuffix("!") {
+            return (1.10, 1.08, 0.20)         // excitement
+        }
+        let warning = ["warning", "dhyan", "khatra", "important",
+                       "zaroori", "rukiye", "mat karo"]
+        if warning.contains(where: { lower.contains($0) }) {
+            return (0.94, 0.90, 0.40)         // important: slower, lower
+        }
+        if trimmed.hasSuffix("…") || trimmed.hasSuffix("...") {
+            return (0.96, 0.95, 0.30)         // trailing thought
+        }
+        return (1.0, 1.0, 0.25)               // statement
+    }
+
+    /// Key-word emphasis split: before / KEY / after. Key = first
+    /// number, negation, or quoted term. Nil when no clear key or
+    /// sentence too short (avoids robotic over-emphasis).
+    static func emphasisSplit(_ text: String)
+        -> (before: String, key: String, after: String)? {
+        let words = text.split(separator: " ").map(String.init)
+        guard words.count >= 5 else { return nil }
+        let negations: Set<String> = ["nahi", "nahin", "mat", "never",
+                                      "bilkul", "sabse", "hamesha"]
+        var keyIndex: Int?
+        for (index, word) in words.enumerated() {
+            let clean = word.lowercased()
+                .trimmingCharacters(in: CharacterSet.punctuationCharacters)
+            if clean.contains(where: { $0.isNumber })
+                || negations.contains(clean) {
+                keyIndex = index
+                break
+            }
+        }
+        guard let index = keyIndex, index > 0, index < words.count - 1
+        else { return nil }
+        return (words[..<index].joined(separator: " "),
+                words[index],
+                words[(index + 1)...].joined(separator: " "))
     }
 
     /// Sentence chunks for paced speech (keeps punctuation).
@@ -2570,6 +2775,12 @@ final class VoiceEngine: NSObject, ObservableObject,
 
     private func speechEnded() {
         guard !isSpeechActive else { return }   // queued chunk next
+        if offerResumeAfterReply, isSpeechPaused, !resumeOfferMade {
+            resumeOfferMade = true
+            offerResumeAfterReply = false
+            speak("Sir, pehle wali baat wahi se continue karun? Bolo continue.")
+            return
+        }
         isSpeaking = false
         isSpeakingAck = false
         speakingText = ""

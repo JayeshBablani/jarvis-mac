@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — Human voice + Training Mode (2026-12-24)
+- PAUSE/RESUME EXACT POINT: interrupt ("ruko/chup/stop", speaking over, mute) now PAUSES speech at the word boundary instead of destroying it. "continue / aage bolo / wahi se" resumes from the exact point — never restarts the sentence. New command while paused: Jarvis answers, then offers resume once. Mute pauses; unmute + continue resumes.
+- HUMAN PROSODY: sentence-type pitch/rate profiles (question up, excitement faster, warning slower/lower, trailing thought soft), key-word emphasis by utterance splitting (numbers/negations), ±2-3% jitter, punctuation pauses. Normal speed, clarity first. Instant ack kept; thinking filler ("ek second, sir…") only when processing >1.2s.
+- TRAINING MODE: 6 modules — Editing/Cuts, Colour, Script/Save the Cat, Camera, Acting (Navarasa + Ekman + Stanislavski/Meisner/Adler/Hagen/Chekhov), Creator Craft. "aaj ka lesson" / "editing sikhao" / "acting sikhao", Hinglish lessons with practice + quiz, progress persisted, "training progress", Meisner repetition partner ("repetition shuru karo").
+- All v0.8.0 fixes intact. Upgrade preserves data/downloads/settings.
+
 ## 0.8.0 (build 20) — Jay live-feedback fixes (2026-12-24)
 - VOICE CLARITY: language-matched TTS — Hinglish/Hindi replies use hi-IN voice (Lekha), English uses Daniel en-GB; common Hinglish transliterated to Devanagari for correct pronunciation; sentence-by-sentence with punctuation pauses, NORMAL speed, strict queue (never overlaps). Settings: Hindi + English voice pickers, test buttons, better-voice download guide. say fallback uses matching voice.
 - INSTANT BARGE-IN: while speaking, "ruko/stop/chup/wait" or Jay starting a command stops TTS mid-sentence immediately, then listens. "Mute ho jao" mid-speech = stop + mute.

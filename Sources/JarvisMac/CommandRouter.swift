@@ -351,6 +351,26 @@ final class CommandRouter {
             return
         }
 
+        // v0.9.0 pause/resume: "continue/aage bolo" resumes the
+        // exact point where Jay interrupted, never restarts.
+        let continuePhrases = ["continue", "aage bolo", "aage badho",
+                               "wahi se", "phir se shuru karo wahi",
+                               "bolte raho", "resume"]
+        if continuePhrases.contains(where: { cmd.contains($0) }) {
+            if voice?.resumeSpeaking() == true {
+                return
+            }
+            say(hindi ? "Sir, kuch paused nahi hai. Boliye, kya karun?"
+                      : "Nothing is paused, sir. What shall I do?")
+            return
+        }
+
+        // v0.9.0 training mode: lessons, quiz, Meisner partner.
+        if let reply = TrainingEngine.shared.handleVoiceCommand(original) {
+            say(reply)
+            return
+        }
+
         // Phase 5: conversational creative session (claims only while
         // active or on clear start phrases) and "ye wala" context
         // commands (front app / tab / Finder / clipboard / screen).

@@ -365,7 +365,8 @@ struct HUDView: View {
                 .fill(stateColor)
                 .frame(width: 8, height: 8)
                 .shadow(color: stateColor, radius: 4)
-            Text(voice.isMuted ? "MUTED — TEXT ONLY"
+            Text(voice.isSpeechPaused ? "PAUSED — BOLO CONTINUE"
+                 : voice.isMuted ? "MUTED — TEXT ONLY"
                  : voice.inConversation ? "IN CONVERSATION"
                  : "WAITING FOR JARVIS")
                 .font(hudFont(12.5, weight: .semibold, design: .monospaced))
