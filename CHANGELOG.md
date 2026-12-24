@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.2 (build 22) — One locked voice per reply (2026-12-24)
+- DOUBLE VOICE FIXED: Jay heard male -> female -> male inside single replies. Root causes eliminated: per-sentence language detection switching Daniel (male en-GB) / Lekha (female hi-IN) mid-reply, emphasis fragments re-picking voice, acks/fillers picking independently, say fallback retrying in the system default voice (Samantha), and random per-sentence rate/pitch jitter.
+- ONE LOCKED VOICE PLAN per reply, chosen once from the dominant language of the WHOLE reply (sentence word-count vote). Every sentence, emphasis fragment, streaming chunk and pause/resume item carries the same plan. Settings Hindi/English voice picks respected.
+- Ack/filler lock the voice for the reply that follows (wake ack speaks in the last reply's language: "Ji, sir?" / "Yes, sir?"); filler language follows the lock. Resume offer reuses the paused reply's voice.
+- /usr/bin/say fallback MUST use the locked voice name (-v) at the plan rate; a failed attempt retries once in the SAME voice, then drops the item — never re-voices in the default voice.
+- Consistent delivery: fixed base rate/pitch per reply, deterministic sentence-type prosody, no random jitter. Transliteration follows the locked voice only.
+
 ## 0.9.1 — Echo-loop + cache-question fix (2026-12-24)
 - HARD ECHO GATE: while speaking and 900ms after, all mic input ignored except short explicit interrupt (ruko/chup/stop/mute). Echo detection vs everything spoken in last 20s (overlap >50% or shared 3-word sequence). Identical consecutive reply never re-spoken. Conversation can never self-trigger/loop.
 - PAUSED pill clears on new command; resume offer once total then snapshot forgotten.

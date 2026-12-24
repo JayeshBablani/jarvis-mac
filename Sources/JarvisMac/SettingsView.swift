@@ -100,9 +100,10 @@ struct SettingsView: View {
                 }
             }
 
-            // v0.8.0: language-matched voices. Hinglish/Hindi replies
-            // use the Hindi voice, English uses Daniel en-GB — never
-            // an English voice mangling Hindi.
+            // v0.9.2: ONE locked voice per reply, chosen from the
+            // reply's dominant language — Hindi-dominant uses the
+            // Hindi voice below, English-dominant uses Daniel.
+            // Never switches male/female mid-reply.
             Picker("Hindi / Hinglish voice",
                    selection: binding(\.hindiVoiceIdentifier)) {
                 Text("Auto — best Hindi voice").tag("")

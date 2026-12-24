@@ -138,3 +138,16 @@ similar voices, a cold), and the anti-replay plan.
 - Language-matched voices at normal speed: Hinglish/Hindi -> hi-IN (Lekha), English -> Daniel en-GB. Sentence chunks with punctuation pauses, strict queue.
 - Better voices: System Settings -> Accessibility -> Spoken Content -> System Voice -> Manage Voices -> Hindi: Lekha (Enhanced); English (UK): Daniel (Enhanced). Pick/test in Jarvis Settings.
 - Mute: labelled button + banner + spoken confirmation; text-only only while muted; session-only.
+
+## v0.9.2 one locked voice per reply
+- A reply gets ONE voice, locked before speaking from the dominant
+  language of the whole reply: Hindi-dominant -> Settings Hindi voice
+  (auto Lekha), English-dominant -> Settings English voice (auto
+  Daniel). Sentences, emphasis fragments, streaming chunks,
+  pause/resume and the /usr/bin/say fallback all use that same voice.
+- Acks and fillers lock the voice for the reply that follows; the
+  wake ack speaks in the last reply's language ("Ji, sir?" /
+  "Yes, sir?"). No male/female flip inside a reply, ever.
+- The say fallback uses the locked voice name and plan rate; it never
+  retries in the system default voice. Base rate/pitch are fixed per
+  reply (no random jitter), so speech sounds consistent.

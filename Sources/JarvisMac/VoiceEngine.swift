@@ -276,6 +276,39 @@ private final class AudioTapBox: @unchecked Sendable {
     }
 }
 
+/// v0.9.2 ONE locked voice for a whole reply. Jay heard male ->
+/// female -> male inside single replies because every sentence
+/// re-ran language detection (Daniel en-GB vs Lekha hi-IN), the
+/// emphasis splitter re-picked per fragment, acks/fillers picked
+/// independently, and the say fallback could retry in the system
+/// default voice (Samantha). A plan is chosen ONCE from the
+/// dominant language of the whole reply (acks/fillers lock it for
+/// the reply that follows) and is carried by every queued
+/// sentence/fragment, the pause snapshot, streaming chunks and
+/// the /usr/bin/say fallback. Nothing re-picks mid-reply.
+private struct SpeechVoicePlan {
+    var id: Int
+    var voice: AVSpeechSynthesisVoice?
+    /// Dominant language of the reply this plan was locked for.
+    var isHindi: Bool
+    /// Fixed base delivery for the whole reply (no per-sentence
+    /// random jitter — that read as inconsistent speech).
+    var baseRate: Float
+    var basePitch: Float
+    /// /usr/bin/say words-per-minute matching baseRate.
+    var sayRate: Int
+    var voiceName: String { voice?.name ?? "system default" }
+    var label: String {
+        voice.map { "\($0.name) (\($0.language))" } ?? "system default"
+    }
+    /// Transliterate Hinglish to Devanagari only when the locked
+    /// voice actually speaks Hindi; an English locked voice must
+    /// never be handed Devanagari mid-reply.
+    var transliterateHinglish: Bool {
+        voice?.language.lowercased().hasPrefix("hi") == true
+    }
+}
+
 /// One utterance in the TTS mirror queue (stuck-queue watchdog).
 private struct QueuedSpeech {
     var text: String
@@ -285,6 +318,8 @@ private struct QueuedSpeech {
     var isPrewarm: Bool
     var retried: Bool
     var bypassMute: Bool
+    /// Locked voice plan for the reply this utterance belongs to.
+    var plan: SpeechVoicePlan
 }
 
 // MARK: - VoiceEngine
@@ -420,8 +455,21 @@ final class VoiceEngine: NSObject, ObservableObject,
     private var heldFragmentAt: Date?
     /// Mirror of the synthesizer queue for stuck-queue detection.
     private var speechQueue: [QueuedSpeech] = []
-    /// Sentences held while paused (fallback if synthesizer flushed).
-    private var pausedSentences: [String] = []
+    /// Sentences held while paused (fallback if synthesizer flushed),
+    /// each carrying its locked voice plan so resume cannot flip voice.
+    private var pausedSentences: [QueuedSpeech] = []
+    /// v0.9.2 locked-voice state: the plan an ack/filler locked for
+    /// the reply that follows it, and when that inheritance expires.
+    private var ackVoicePlan: SpeechVoicePlan?
+    private var ackVoicePlanExpiresAt: Date?
+    private var nextVoicePlanID = 1
+    /// Dominant language of the most recent reply; the wake ack
+    /// speaks in it so ack -> reply never flips male/female.
+    private var lastReplyWasHindi = true
+    /// Plan of the reply currently paused (resume offer reuses it).
+    private var pausedVoicePlan: SpeechVoicePlan?
+    /// Locked plan for the streamed reply in progress.
+    private var streamingVoicePlan: SpeechVoicePlan?
     private var pausedSayProcess = false
     /// After answering a new command, offer resume once.
     private var offerResumeAfterReply = false
@@ -446,8 +494,10 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// new utterances join the say queue.
     private var sayProcess: Process?
     private var sayQueue: [QueuedSpeech] = []
-    private var sayUsedDanielVoice = false
-    private var sayRetriedWithoutDaniel = false
+    /// Item the say process is currently speaking (its plan is the
+    /// locked voice; the fallback never switches to another voice).
+    private var currentSaySpeech: QueuedSpeech?
+    private var sayRetriedSameVoice = false
     /// 1s didStart watchdog for the head utterance.
     private var didStartWatchdogTask: Task<Void, Never>?
     /// A persisted mute from an older build was found at launch and
@@ -616,7 +666,8 @@ final class VoiceEngine: NSObject, ObservableObject,
                 // Jay never hears that mute actually engaged.
                 let line = "Muted, sir. Text only. Sunna chalu hai."
                 state.reply(line, announce: false)
-                enqueueUtterance(line, isAck: true, bypassMute: true)
+                enqueueUtterance(line, isAck: true, bypassMute: true,
+                                 plan: planForAck(line))
             }
         } else {
             // Recover system output too: older builds muted the Mac's
@@ -1200,7 +1251,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         beginAwaitingWindow()
         lastWakeAt = Date()
         keepHUDOpen(seconds: 20)
-        speakAck(state.theme == .ultron ? "Speak." : "Yes, sir?")
+        acknowledge()
         if isListening {
             beginRecognition(reason: "wake ack — clean command session")
         }
@@ -1576,9 +1627,17 @@ final class VoiceEngine: NSObject, ObservableObject,
             guard let self, !Task.isCancelled,
                   self.status == .thinking, !self.isSpeechActive,
                   !self.isMuted else { return }
-            let fillers = ["Ek second, sir…", "Sochne dijiye, sir…",
-                           "Bas ek pal, sir…"]
-            self.speakAck(fillers.randomElement() ?? fillers[0])
+            // Filler speaks the locked ack voice's language, so
+            // ack -> filler -> reply is one voice throughout.
+            let hindi = self.ackVoicePlan?.isHindi
+                ?? self.lastReplyWasHindi
+            let fillers = hindi
+                ? ["Ek second, sir…", "Sochne dijiye, sir…",
+                   "Bas ek pal, sir…"]
+                : ["One second, sir…", "Let me think, sir…",
+                   "Just a moment, sir…"]
+            self.speakAck(fillers.randomElement() ?? fillers[0],
+                          forceHindi: hindi)
         }
         _ = fillerTask
 
@@ -1821,7 +1880,8 @@ final class VoiceEngine: NSObject, ObservableObject,
         speak(text, interrupt: isSpeakingAck && ackInterruptible)
     }
 
-    func speak(_ text: String, interrupt: Bool) {
+    func speak(_ text: String, interrupt: Bool,
+               inheritedPlan: SpeechVoicePlan? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if streamingActive { finishStreaming(logPartial: true) }
@@ -1839,6 +1899,10 @@ final class VoiceEngine: NSObject, ObservableObject,
             return
         }
         recordSpoken(trimmed)
+        // v0.9.2: lock ONE voice for the whole reply before anything
+        // is interrupted — dominant language of the full text, or
+        // the voice the ack/filler already locked for this reply.
+        let plan = planForReply(trimmed, inherited: inheritedPlan)
         flushPausedForNewReply()
         if interrupt, isSpeechActive, !isSpeechPaused {
             interruptCurrentSpeech()
@@ -1846,7 +1910,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         lastSpokenReply = trimmed
         lastSpokenReplyAt = Date()
         commandRoutedSinceReply = false
-        enqueueUtterance(trimmed, isAck: false)
+        enqueueUtterance(trimmed, isAck: false, plan: plan)
     }
 
     /// Speaks a reply that AppState.reply already typed/logged (health
@@ -1867,32 +1931,44 @@ final class VoiceEngine: NSObject, ObservableObject,
         }
         if spoken == lastSpokenReply, !lastSpokenReply.isEmpty { return }
         recordSpoken(spoken)
+        let plan = planForReply(spoken, inherited: nil)
         lastSpokenReply = spoken
         lastSpokenReplyAt = Date()
         commandRoutedSinceReply = false
-        enqueueUtterance(spoken, isAck: false)
+        enqueueUtterance(spoken, isAck: false, plan: plan)
     }
 
     /// Instant acknowledgement ("Yes, sir?" / "Right away, sir").
     /// Typed like any reply, spoken unless muted; barging in over it is
     /// always allowed. Acks are exempt from dedupe.
     func acknowledge(_ line: String? = nil) {
-        let text = line ?? (state.theme == .ultron ? "Speak." : "Yes, sir?")
-        speakAck(text)
+        // v0.9.2: default ack matches the last reply's language so
+        // ack -> reply stays in one voice (no male/female flip).
+        let fallback = state.theme == .ultron ? "Speak."
+            : (lastReplyWasHindi ? "Ji, sir?" : "Yes, sir?")
+        speakAck(line ?? fallback,
+                 forceHindi: line == nil
+                     ? (state.theme == .ultron ? false : lastReplyWasHindi)
+                     : nil)
     }
 
-    private func speakAck(_ text: String, interruptible: Bool = true) {
+    private func speakAck(_ text: String, interruptible: Bool = true,
+                          forceHindi: Bool? = nil) {
         state.reply(text, announce: false)
         guard !isMuted else {
             recordSpeakAttempt(text: text, engine: "muted (text-only)",
                                result: "Ack not spoken — explicit mute is ON this session.")
             return
         }
+        // v0.9.2: the ack LOCKS the voice for itself, any filler,
+        // and the reply that follows — one voice end to end.
+        let plan = planForAck(text, forceHindi: forceHindi)
         flushPausedForNewReply()
         if isSpeechActive, !isSpeakingAck, !isSpeechPaused {
             interruptCurrentSpeech()
         }
-        enqueueUtterance(text, isAck: true, ackInterruptible: interruptible)
+        enqueueUtterance(text, isAck: true,
+                         ackInterruptible: interruptible, plan: plan)
     }
 
     /// Diagnostics bookkeeping for every speak attempt, including
@@ -1919,6 +1995,7 @@ final class VoiceEngine: NSObject, ObservableObject,
             process.terminate()
         }
         sayProcess = nil
+        currentSaySpeech = nil
         sayQueue.removeAll()
         speechQueue.removeAll()
     }
@@ -1946,7 +2023,8 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// synthesizer was flushed meanwhile.
     func pauseSpeakingForInterrupt() {
         guard isSpeechActive, !isSpeechPaused else { return }
-        pausedSentences = speechQueue.map(\.text) + sayQueue.map(\.text)
+        pausedSentences = speechQueue + sayQueue
+        pausedVoicePlan = currentlySpeakingPlan()
         didStartWatchdogTask?.cancel()
         didStartWatchdogTask = nil
         if synthesizer.isSpeaking {
@@ -1993,8 +2071,13 @@ final class VoiceEngine: NSObject, ObservableObject,
         speechQueue.removeAll()
         sayQueue.removeAll()
         guard !held.isEmpty else { return false }
-        for sentence in held {
-            enqueueUtterance(sentence, isAck: false, chunked: true)
+        for item in held {
+            // Same locked plan as before the pause — resume can
+            // never flip voice. Text is already normalised, so it
+            // is queued as-is without re-splitting/re-picking.
+            enqueueUtterance(item.text, isAck: item.isAck,
+                             chunked: true, plan: item.plan,
+                             alreadyNormalised: true)
         }
         return true
     }
@@ -2012,44 +2095,151 @@ final class VoiceEngine: NSObject, ObservableObject,
         if pausedSayProcess, let process = sayProcess {
             kill(process.processIdentifier, SIGKILL)
             sayProcess = nil
+            currentSaySpeech = nil
             pausedSayProcess = false
         }
         speechQueue.removeAll()
         sayQueue.removeAll()
     }
 
+    // MARK: - v0.9.2 locked voice plan (one voice per reply)
+
+    /// Dominant language of the WHOLE reply: each sentence votes
+    /// with its word count, so a Hinglish reply containing one
+    /// English sentence (or vice versa) still gets ONE voice.
+    static func dominantIsHindi(_ text: String) -> Bool {
+        var hindiWords = 0
+        var englishWords = 0
+        for sentence in speechSentences(text) {
+            let words = sentence.split(whereSeparator: { $0.isWhitespace }).count
+            if isHinglishText(sentence) {
+                hindiWords += max(words, 1)
+            } else {
+                englishWords += max(words, 1)
+            }
+        }
+        if hindiWords == englishWords {
+            return isHinglishText(text)
+        }
+        return hindiWords > englishWords
+    }
+
+    /// Creates the locked plan for a reply. Settings voice picks
+    /// are respected: Hindi plan -> Settings Hindi voice (auto
+    /// Lekha), English plan -> Settings English voice (auto
+    /// Daniel). Base rate/pitch are fixed for the whole reply.
+    private func makeVoicePlan(isHindi: Bool) -> SpeechVoicePlan {
+        let voice = pickVoice(hindi: isHindi)
+        let baseRate: Float
+        let basePitch: Float
+        switch state.settings.voiceProfile {
+        case .jarvis:
+            baseRate = isHindi ? 0.48 : 0.50
+            basePitch = 0.95
+        case .ultron:
+            baseRate = 0.46
+            basePitch = 0.60
+        }
+        let plan = SpeechVoicePlan(
+            id: nextVoicePlanID, voice: voice, isHindi: isHindi,
+            baseRate: baseRate, basePitch: basePitch,
+            sayRate: Int((baseRate / 0.50 * 175).rounded()))
+        nextVoicePlanID += 1
+        lastReplyWasHindi = isHindi
+        selectedVoiceName = plan.label
+        return plan
+    }
+
+    /// Plan currently audible/queued, if any.
+    private func currentlySpeakingPlan() -> SpeechVoicePlan? {
+        if let currentSaySpeech { return currentSaySpeech.plan }
+        if let head = speechQueue.first, !head.isPrewarm {
+            return head.plan
+        }
+        if let head = sayQueue.first { return head.plan }
+        return nil
+    }
+
+    /// Ack/filler plan: reuse the voice already speaking, else the
+    /// plan a previous ack locked for this reply, else lock a new
+    /// plan from the ack's language. The lock is kept so the reply
+    /// that follows inherits the SAME voice.
+    private func planForAck(_ text: String,
+                            forceHindi: Bool? = nil) -> SpeechVoicePlan {
+        let plan: SpeechVoicePlan
+        if let speaking = currentlySpeakingPlan() {
+            plan = speaking
+        } else if let locked = ackVoicePlan,
+                  let expiry = ackVoicePlanExpiresAt, expiry > Date() {
+            plan = locked
+        } else {
+            plan = makeVoicePlan(
+                isHindi: forceHindi ?? Self.dominantIsHindi(text))
+        }
+        ackVoicePlan = plan
+        ackVoicePlanExpiresAt = Date().addingTimeInterval(30)
+        return plan
+    }
+
+    /// Reply plan: explicit inheritance (resume offer) wins, then
+    /// the ack/filler lock for this reply, else a fresh plan from
+    /// the dominant language of the whole reply text.
+    private func planForReply(_ text: String,
+                              inherited: SpeechVoicePlan?)
+        -> SpeechVoicePlan {
+        if let inherited {
+            lastReplyWasHindi = inherited.isHindi
+            return inherited
+        }
+        if let locked = ackVoicePlan,
+           let expiry = ackVoicePlanExpiresAt, expiry > Date() {
+            ackVoicePlan = nil
+            ackVoicePlanExpiresAt = nil
+            lastReplyWasHindi = locked.isHindi
+            return locked
+        }
+        ackVoicePlan = nil
+        ackVoicePlanExpiresAt = nil
+        return makeVoicePlan(isHindi: Self.dominantIsHindi(text))
+    }
+
     private func enqueueUtterance(_ text: String, isAck: Bool,
                                   ackInterruptible: Bool = true,
                                   retried: Bool = false,
-                                  useSystemDefaultVoice: Bool = false,
                                   bypassMute: Bool = false,
-                                  chunked: Bool = false) {
+                                  chunked: Bool = false,
+                                  plan: SpeechVoicePlan,
+                                  emphasis: Bool = false,
+                                  alreadyNormalised: Bool = false) {
         // v0.9.0 emphasis: split a sentence around its key word
         // (number, negation, quoted term) into before/KEY/after
-        // utterances; KEY gets pitch up + rate down. Max one word.
-        if chunked, !isAck,
+        // utterances. v0.9.2: every fragment carries the SAME
+        // locked plan — emphasis can never flip the voice.
+        if chunked, !isAck, !alreadyNormalised,
            let parts = Self.emphasisSplit(text) {
             enqueueUtterance(parts.before, isAck: isAck,
                              ackInterruptible: ackInterruptible,
                              retried: retried,
-                             useSystemDefaultVoice: useSystemDefaultVoice,
-                             bypassMute: bypassMute, chunked: true)
+                             bypassMute: bypassMute, chunked: true,
+                             plan: plan)
             enqueueUtterance(parts.key, isAck: isAck,
                              ackInterruptible: ackInterruptible,
                              retried: retried,
-                             useSystemDefaultVoice: useSystemDefaultVoice,
-                             bypassMute: bypassMute, chunked: true)
+                             bypassMute: bypassMute, chunked: true,
+                             plan: plan, emphasis: true)
             if !parts.after.isEmpty {
                 enqueueUtterance(parts.after, isAck: isAck,
                                  ackInterruptible: ackInterruptible,
                                  retried: retried,
-                                 useSystemDefaultVoice: useSystemDefaultVoice,
-                                 bypassMute: bypassMute, chunked: true)
+                                 bypassMute: bypassMute, chunked: true,
+                                 plan: plan)
             }
             return
         }
         // v0.8.0 clarity: speak sentence by sentence with pauses,
         // never one merged rush. Strict queue = no overlap ever.
+        // Sentences are NOT re-classified: the plan was locked from
+        // the dominant language of the whole reply.
         if !chunked {
             let sentences = Self.speechSentences(text)
             if sentences.count > 1 {
@@ -2057,13 +2247,15 @@ final class VoiceEngine: NSObject, ObservableObject,
                     enqueueUtterance(sentence, isAck: isAck,
                                      ackInterruptible: ackInterruptible,
                                      retried: retried,
-                                     useSystemDefaultVoice: useSystemDefaultVoice,
-                                     bypassMute: bypassMute, chunked: true)
+                                     bypassMute: bypassMute, chunked: true,
+                                     plan: plan)
                 }
                 return
             }
         }
-        let text = Self.normaliseForSpeech(text)
+        let text = alreadyNormalised ? text
+            : Self.normaliseForSpeech(
+                text, transliterate: plan.transliterateHinglish)
         // Central mute gate: no TTS path (ack, reply, streaming chunk)
         // can speak while muted, except the explicit audible self-test.
         guard !isMuted || bypassMute else {
@@ -2073,6 +2265,8 @@ final class VoiceEngine: NSObject, ObservableObject,
         }
         // While the say fallback is talking/queued, stay on it:
         // speaking through the synthesizer now would talk over it.
+        // The queued item keeps its locked plan, and the fallback
+        // speaks it in exactly that voice.
         if sayProcess != nil || !sayQueue.isEmpty {
             isSpeakingAck = isAck
             self.ackInterruptible = ackInterruptible
@@ -2082,41 +2276,29 @@ final class VoiceEngine: NSObject, ObservableObject,
             sayQueue.append(QueuedSpeech(
                 text: text, enqueuedAt: Date(), startedAt: nil,
                 isAck: isAck, isPrewarm: false, retried: retried,
-                bypassMute: bypassMute))
+                bypassMute: bypassMute, plan: plan))
             recordSpeakAttempt(
-                text: text, engine: "/usr/bin/say (queued)",
+                text: text, engine: "/usr/bin/say (queued, \(plan.label))",
                 result: "Queued behind say fallback (position \(sayQueue.count)).")
             if sayProcess == nil { speakNextFromSayQueue() }
             return
         }
         let utterance = AVSpeechUtterance(string: text)
-        // nil voice = system default voice, which always exists; used
-        // for stuck-queue recovery so a missing Daniel can never
-        // silence Jarvis.
-        utterance.voice = useSystemDefaultVoice ? nil : pickVoice(for: text)
-        if useSystemDefaultVoice {
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-            utterance.pitchMultiplier = 1.0
-        } else {
-            switch state.settings.voiceProfile {
-            case .jarvis:
-                // v0.9.0 human prosody: normal speed, clarity
-                // first; sentence-type pitch/rate + tiny jitter
-                // so identical phrases never sound cloned.
-                let profile = Self.prosodyProfile(for: text)
-                let baseRate: Float = Self.isHinglishText(text) ? 0.48 : 0.50
-                utterance.rate = min(0.62, max(0.38,
-                    baseRate * profile.rateFactor
-                    * Float.random(in: 0.97...1.03)))
-                utterance.pitchMultiplier = min(1.25, max(0.8,
-                    0.95 * profile.pitchFactor
-                    * Float.random(in: 0.98...1.02)))
-                utterance.postUtteranceDelay = profile.pauseAfter
-            case .ultron:
-                utterance.rate = 0.46
-                utterance.pitchMultiplier = 0.60
-            }
-        }
+        // Locked voice for the whole reply. Never re-picked here,
+        // never nil-swapped to the system default (Samantha) —
+        // plan.voice is nil only when no voice exists at all.
+        utterance.voice = plan.voice
+        // v0.9.2 consistent delivery: fixed base rate/pitch from
+        // the plan, deterministic sentence-type prosody on top.
+        // No random jitter — that read as inconsistent speech.
+        let profile = Self.prosodyProfile(for: text)
+        let emphasisRate: Float = emphasis ? 0.94 : 1.0
+        let emphasisPitch: Float = emphasis ? 1.05 : 1.0
+        utterance.rate = min(0.62, max(0.38,
+            plan.baseRate * profile.rateFactor * emphasisRate))
+        utterance.pitchMultiplier = min(1.25, max(0.8,
+            plan.basePitch * profile.pitchFactor * emphasisPitch))
+        utterance.postUtteranceDelay = profile.pauseAfter
         utterance.volume = 1.0
         utterance.preUtteranceDelay = 0
         if utterance.postUtteranceDelay == 0 {
@@ -2132,12 +2314,10 @@ final class VoiceEngine: NSObject, ObservableObject,
         speechQueue.append(QueuedSpeech(text: text, enqueuedAt: Date(),
                                         startedAt: nil, isAck: isAck,
                                         isPrewarm: false, retried: retried,
-                                        bypassMute: bypassMute))
-        let voiceLabel = utterance.voice.map { "\($0.name) (\($0.language))" }
-            ?? "system default (nil voice)"
+                                        bypassMute: bypassMute, plan: plan))
         recordSpeakAttempt(
             text: text,
-            engine: "AVSpeechSynthesizer (\(voiceLabel))",
+            engine: "AVSpeechSynthesizer (\(plan.label))",
             result: "Queued; waiting for didStart (1s watchdog armed). "
                 + "System volume at last check: "
                 + "\(systemVolumeAtLastSpeak.map(String.init) ?? "unknown").")
@@ -2151,10 +2331,12 @@ final class VoiceEngine: NSObject, ObservableObject,
     // utterance (stuck queue, missing voice, silent premium voice
     // that never starts), or an utterance instant-finishes/overruns,
     // the pending text is spoken by /usr/bin/say instead. The
-    // process is retained, terminated on stop/barge-in/mute, uses
-    // Daniel when that voice is installed (else the default voice;
-    // a failed Daniel attempt retries once with the default), rate
-    // ~175 wpm.
+    // process is retained and terminated on stop/barge-in/mute.
+    // v0.9.2: it MUST speak in the reply's locked voice (same
+    // voice name via -v, rate from the plan). It never retries in
+    // the system default voice — that was the sudden female
+    // (Samantha) flip Jay heard. A failed attempt retries once in
+    // the SAME voice, then that item is dropped, never re-voiced.
 
     /// Arms the 1s didStart watchdog for the current head utterance.
     /// Only the head is watched: queued utterances legitimately
@@ -2223,22 +2405,24 @@ final class VoiceEngine: NSObject, ObservableObject,
         keepHUDOpen(seconds: 30)
         setStatus(.speaking)
         lastTTSStartedAt = Date()
-        startSayProcess(text: item.text, retriedWithoutDaniel: false)
+        currentSaySpeech = item
+        startSayProcess(item: item, retriedSameVoice: false)
     }
 
-    private func startSayProcess(text: String,
-                                 retriedWithoutDaniel: Bool) {
-        let matchedVoice = pickVoice(for: text)
-        let useDaniel = matchedVoice != nil && !retriedWithoutDaniel
-        sayUsedDanielVoice = useDaniel
-        sayRetriedWithoutDaniel = retriedWithoutDaniel
+    private func startSayProcess(item: QueuedSpeech,
+                                 retriedSameVoice: Bool) {
+        // Locked plan only: no per-item language detection, no
+        // re-pick, no default-voice retry.
+        let plan = item.plan
+        sayRetriedSameVoice = retriedSameVoice
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/say")
         var arguments: [String] = []
-        if useDaniel, let matchedVoice {
-            arguments += ["-v", matchedVoice.name]
+        if let voice = plan.voice {
+            arguments += ["-v", voice.name]
         }
-        arguments += ["-r", "175", Self.normaliseForSpeech(text)]
+        // item.text was normalised at enqueue time under this plan.
+        arguments += ["-r", String(plan.sayRate), item.text]
         process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -2253,28 +2437,30 @@ final class VoiceEngine: NSObject, ObservableObject,
                 self.sayProcess = nil
                 let elapsed = Date().timeIntervalSince(startedAt)
                 // say with an uninstalled voice exits non-zero
-                // immediately; retry once with the default voice.
-                if status != 0, self.sayUsedDanielVoice,
-                   !self.sayRetriedWithoutDaniel, elapsed < 1.0 {
+                // immediately. Retry ONCE in the same locked voice;
+                // never fall through to the default voice.
+                if status != 0, !self.sayRetriedSameVoice, elapsed < 1.0 {
                     self.state.addLog(
                         speaker: "SYSTEM",
-                        text: "Voice: say -v Daniel failed (status \(status)); retrying with default voice.")
-                    self.startSayProcess(text: text,
-                                         retriedWithoutDaniel: true)
+                        text: "Voice: say -v \(plan.voiceName) failed (status \(status)); retrying once in the same voice.")
+                    self.startSayProcess(item: item,
+                                         retriedSameVoice: true)
                     return
                 }
+                self.currentSaySpeech = nil
                 if status == 0 {
                     self.recordSpeakAttempt(
-                        text: text,
-                        engine: "/usr/bin/say (\(self.sayUsedDanielVoice ? "Daniel" : "default voice"), rate 175)",
-                        result: "Spoken via say fallback, finished OK in \(String(format: "%.1f", elapsed))s.")
+                        text: item.text,
+                        engine: "/usr/bin/say (\(plan.label), rate \(plan.sayRate))",
+                        result: "Spoken via say fallback in the locked voice, finished OK in \(String(format: "%.1f", elapsed))s.")
                 } else {
                     self.recordSpeakAttempt(
-                        text: text, engine: "/usr/bin/say",
-                        result: "say exited with status \(status) after \(String(format: "%.1f", elapsed))s — check output device/volume.")
+                        text: item.text,
+                        engine: "/usr/bin/say (\(plan.label))",
+                        result: "say exited with status \(status) after \(String(format: "%.1f", elapsed))s — item dropped rather than re-voiced in a different voice.")
                     self.state.addLog(
                         speaker: "SYSTEM",
-                        text: "Voice: /usr/bin/say exited status \(status). Check Mac output device/volume, sir.")
+                        text: "Voice: /usr/bin/say (\(plan.voiceName)) exited status \(status); not retrying in another voice.")
                 }
                 if !self.sayQueue.isEmpty {
                     self.speakNextFromSayQueue()
@@ -2285,15 +2471,17 @@ final class VoiceEngine: NSObject, ObservableObject,
         }
         sayProcess = process
         recordSpeakAttempt(
-            text: text,
-            engine: "/usr/bin/say (\(useDaniel ? "Daniel" : "default voice"), rate 175)",
-            result: "Speaking via say fallback…")
+            text: item.text,
+            engine: "/usr/bin/say (\(plan.label), rate \(plan.sayRate))",
+            result: "Speaking via say fallback in the locked voice…")
         do {
             try process.run()
         } catch {
             sayProcess = nil
+            currentSaySpeech = nil
             recordSpeakAttempt(
-                text: text, engine: "/usr/bin/say",
+                text: item.text,
+                engine: "/usr/bin/say (\(plan.label))",
                 result: "Could not launch /usr/bin/say: \(error.localizedDescription)")
             state.addLog(speaker: "SYSTEM",
                          text: "Voice: could not launch /usr/bin/say: \(error.localizedDescription)")
@@ -2316,10 +2504,13 @@ final class VoiceEngine: NSObject, ObservableObject,
         silent.voice = cachedVoice
         silent.volume = 0
         silent.rate = 1.0
-        speechQueue.append(QueuedSpeech(text: ".", enqueuedAt: Date(),
-                                        startedAt: nil, isAck: false,
-                                        isPrewarm: true, retried: false,
-                                        bypassMute: false))
+        speechQueue.append(QueuedSpeech(
+            text: ".", enqueuedAt: Date(), startedAt: nil,
+            isAck: false, isPrewarm: true, retried: false,
+            bypassMute: false,
+            plan: SpeechVoicePlan(
+                id: 0, voice: cachedVoice, isHindi: false,
+                baseRate: 0.50, basePitch: 0.95, sayRate: 175)))
         synthesizer.speak(silent)
         // A stuck silent pre-warm must never block real replies:
         // the 1s watchdog moves anything queued behind it to say.
@@ -2341,16 +2532,19 @@ final class VoiceEngine: NSObject, ObservableObject,
             "kholo", "chalega", "dunga", "dungi", "mera", "meri",
             "aap", "tum", "yeh", "ye", "woh", "wo", "bhi", "toh",
             "mat", "phir", "baad", "pehle", "sab", "kuch", "kaise",
-            "kyun", "kyu", "jab", "zaroorat", "sunna", "bolna"]
+            "kyun", "kyu", "jab", "zaroorat", "sunna", "bolna",
+            "ji", "bolo", "dijiye", "bilkul", "ek", "bas"]
         let words = Set(normalize(text).split(separator: " ").map(String.init))
         return words.intersection(markers).count >= 2
             || (words.contains("sir") && words.intersection(markers).count >= 1)
     }
 
-    /// Best installed voice FOR THIS TEXT's language: hi-IN for
-    /// Hinglish/Hindi, Daniel en-GB for English. Settings picks win.
-    func pickVoice(for text: String) -> AVSpeechSynthesisVoice? {
-        guard Self.isHinglishText(text) else { return pickVoice() }
+    /// Best installed voice for the plan's locked language: hi-IN
+    /// for a Hindi-dominant reply, Daniel en-GB for English.
+    /// Settings picks win. Called ONCE per reply (plan creation),
+    /// never per sentence.
+    func pickVoice(hindi: Bool) -> AVSpeechSynthesisVoice? {
+        guard hindi else { return pickVoice() }
         let identifier = state.settings.hindiVoiceIdentifier
             .trimmingCharacters(in: .whitespaces)
         if !identifier.isEmpty,
@@ -2443,7 +2637,8 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// Speech normalisation: strip markdown/symbols, expand units,
     /// and transliterate common Hinglish words to Devanagari so the
     /// Hindi voice pronounces them correctly instead of spelling.
-    static func normaliseForSpeech(_ text: String) -> String {
+    static func normaliseForSpeech(_ text: String,
+                                   transliterate: Bool) -> String {
         var result = text
         for symbol in ["**", "*", "#", "`", "•", "—", "–", "→", "🔵", "🌙"] {
             result = result.replacingOccurrences(of: symbol, with: " ")
@@ -2451,7 +2646,10 @@ final class VoiceEngine: NSObject, ObservableObject,
         result = result.replacingOccurrences(of: " GB", with: " gigabyte")
         result = result.replacingOccurrences(of: " MB", with: " megabyte")
         result = result.replacingOccurrences(of: "%", with: " percent")
-        guard isHinglishText(result) else { return result }
+        // Transliteration follows the LOCKED voice, not this
+        // sentence: a Hindi-locked reply transliterates every
+        // sentence; an English-locked reply never gets Devanagari.
+        guard transliterate else { return result }
         let words: [String: String] = [
             "hai": "है", "hain": "हैं", "karo": "करो", "kar": "कर",
             "raha": "रहा", "rahi": "रही", "nahi": "नहीं", "kya": "क्या",
@@ -2497,7 +2695,10 @@ final class VoiceEngine: NSObject, ObservableObject,
             ? "Sir, ye Hindi voice hai. Ab main saaf aur dheere bolunga."
             : "Sir, this is my English voice. Clear and steady."
         state.reply(line, announce: false)
-        enqueueUtterance(line, isAck: true, bypassMute: true)
+        let previousHindi = lastReplyWasHindi
+        let plan = makeVoicePlan(isHindi: hindi)
+        lastReplyWasHindi = previousHindi
+        enqueueUtterance(line, isAck: true, bypassMute: true, plan: plan)
     }
 
     /// System voices only (no cloning). Guaranteed fallback chain:
@@ -2603,10 +2804,13 @@ final class VoiceEngine: NSObject, ObservableObject,
                      text: "Voice: safe voice mode ON (\(reason)) — preferring always-installed voices over premium/enhanced.")
     }
 
-    /// Watchdog TTS health: unpause, clear stuck flags, and recover a
-    /// stuck queue by re-speaking queued replies with the system
-    /// default voice. Called from the 2s watchdog tick.
+    /// Watchdog TTS health: unpause (unless Jay paused), clear stuck
+    /// flags, and recover a stuck queue via the say fallback in the
+    /// locked voice. Called from the 2s watchdog tick.
     private func checkTTSHealth() {
+        // Jay paused speech on purpose ("ruko"): never auto-resume
+        // or fall back to say behind his back.
+        guard !isSpeechPaused else { return }
         if synthesizer.isPaused {
             synthesizer.continueSpeaking()
             state.addLog(speaker: "SYSTEM",
@@ -2640,8 +2844,8 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// button; existing Test Speaker already calls this). Clears any
     /// stuck queue, unmutes system output, logs the full TTS state,
     /// speaks a test phrase (bypassing voice-mute for this explicit
-    /// test only — mute state itself is unchanged), and retries once
-    /// with the system default voice if it never starts.
+    /// test only — mute state itself is unchanged); the say fallback
+    /// speaks it in the same locked voice if it never starts.
     func runAudibleSelfTest() {
         cachedVoice = nil
         cachedVoiceKey = ""
@@ -2673,7 +2877,8 @@ final class VoiceEngine: NSObject, ObservableObject,
         // didStart watchdog falling back to /usr/bin/say if the
         // synthesizer stays silent. Result lands in
         // lastSpeakEngine/lastSpeakResult for diagnostics.
-        enqueueUtterance(phrase, isAck: false, bypassMute: true)
+        enqueueUtterance(phrase, isAck: false, bypassMute: true,
+                         plan: planForReply(phrase, inherited: nil))
     }
 
     // MARK: - Streaming TTS (speak sentence 1 while the rest generates)
@@ -2688,6 +2893,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         streamingBuffer = ""
         streamingTail = ""
         streamingLogged = false
+        streamingVoicePlan = nil
         keepHUDOpen(seconds: 60)
         setStatus(.thinking)
     }
@@ -2710,8 +2916,20 @@ final class VoiceEngine: NSObject, ObservableObject,
         let (sentences, tail) = Self.splitCompleteSentences(streamingTail)
         streamingTail = tail
         for sentence in sentences {
-            enqueueUtterance(sentence, isAck: false)
+            enqueueUtterance(sentence, isAck: false,
+                             plan: lockedStreamingPlan())
         }
+    }
+
+    /// Locked plan for the streamed reply: inherited from the ack
+    /// if one locked it, else locked from the dominant language of
+    /// the text received so far at the first spoken sentence, then
+    /// never changed for the rest of the stream.
+    private func lockedStreamingPlan() -> SpeechVoicePlan {
+        if let streamingVoicePlan { return streamingVoicePlan }
+        let plan = planForReply(streamingBuffer, inherited: nil)
+        streamingVoicePlan = plan
+        return plan
     }
 
     func endStreamingReply() {
@@ -2723,8 +2941,10 @@ final class VoiceEngine: NSObject, ObservableObject,
         let tail = streamingTail.trimmingCharacters(in: .whitespacesAndNewlines)
         streamingTail = ""
         if !tail.isEmpty, !logPartial {
-            enqueueUtterance(tail, isAck: false)
+            enqueueUtterance(tail, isAck: false,
+                             plan: lockedStreamingPlan())
         }
+        streamingVoicePlan = nil
         let full = streamingBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
         streamingActive = false
         streamingBuffer = ""
@@ -2859,7 +3079,8 @@ final class VoiceEngine: NSObject, ObservableObject,
         if offerResumeAfterReply, isSpeechPaused, !resumeOfferMade {
             resumeOfferMade = true
             offerResumeAfterReply = false
-            speak("Sir, pehle wali baat wahi se continue karun? Bolo continue.")
+            speak("Sir, pehle wali baat wahi se continue karun? Bolo continue.",
+                  interrupt: false, inheritedPlan: pausedVoicePlan)
             return
         }
         // Offer already made (or none): forget paused snapshot so

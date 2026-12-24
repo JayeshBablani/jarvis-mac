@@ -213,7 +213,7 @@ struct VoiceDiagnosticsView: View {
                                .map { "\($0)%" } ?? "unknown")
             LabeledContent("say fallbacks this launch",
                            value: "\(voice.sayFallbackCount)")
-            Text("If AVSpeechSynthesizer gives no didStart within 1 second, Jarvis automatically re-speaks via /usr/bin/say (Daniel if available, else default voice). Test Speaker below uses this same path — watch Engine/Result change here.")
+            Text("If AVSpeechSynthesizer gives no didStart within 1 second, Jarvis automatically re-speaks via /usr/bin/say in the SAME locked voice as the reply (never the default voice). Test Speaker below uses this same path — watch Engine/Result change here.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
