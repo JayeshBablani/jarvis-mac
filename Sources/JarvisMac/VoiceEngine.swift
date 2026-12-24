@@ -655,20 +655,14 @@ final class VoiceEngine: NSObject, ObservableObject,
         UserDefaults.standard.removeObject(
             forKey: Self.voiceMutedDefaultsKey)
         if muted {
-            // v0.9.0: pause (not destroy) so unmute + "continue"
-            // resumes from the exact point.
-            pauseSpeakingForInterrupt()
+            // v0.9.3 MUTE ABSOLUTE: instant hard stop of every
+            // queue + say process killed, then TOTAL silence.
+            // No spoken confirmation (Jay: mute means chup).
+            stopSpeaking()
             setStatus(.muted)
             state.addLog(speaker: "SYSTEM",
-                         text: "Voice: muted — text-only replies, listening stays ON for \"unmute\".")
-            if announce {
-                // Bypass the mute gate for this one confirmation, or
-                // Jay never hears that mute actually engaged.
-                let line = "Muted, sir. Text only. Sunna chalu hai."
-                state.reply(line, announce: false)
-                enqueueUtterance(line, isAck: true, bypassMute: true,
-                                 plan: planForAck(line))
-            }
+                         text: "Voice: muted — hard stop, total silence, text-only. Listening stays ON for \"unmute\".")
+            _ = announce
         } else {
             // Recover system output too: older builds muted the Mac's
             // output volume, which silenced every later reply.
@@ -677,12 +671,21 @@ final class VoiceEngine: NSObject, ObservableObject,
             state.addLog(speaker: "SYSTEM",
                          text: "Voice: unmuted — typed plus spoken replies.")
             if announce {
-                speak("Unmuted, sir. Voice plus text, dono chalega.")
+                speak("Unmuted, sir.")
             }
         }
     }
 
-    func toggleMute() { setMuted(!isMuted, announce: true) }
+    func toggleMute() { setMuted(!isMuted, announce: !isMuted) }
+
+    /// v0.9.3 "tez bolo / slow bolo": persistent TTS rate.
+    func adjustSpeechSpeed(faster: Bool) {
+        let cur = state.settings.speechRateMultiplier
+        state.settings.speechRateMultiplier =
+            min(1.6, max(0.6, cur + (faster ? 0.15 : -0.15)))
+        state.saveSettings()
+        speak(faster ? "Speed badha di, sir." : "Speed kam kar di, sir.")
+    }
 
     /// Optional spoken greeting on launch. Default OFF; parent/settings
     /// can wire a toggle to this. Respects mute (typed only then).
@@ -1124,11 +1127,17 @@ final class VoiceEngine: NSObject, ObservableObject,
                                                "stop", "mute", "wait"]
             let yesNo: Set<String> = ["haan", "han", "yes", "nahi",
                                       "nahin", "no", "confirm", "cancel"]
-            let isShortInterrupt = words.count <= 3
-                && (!Set(words).intersection(interruptWords).isEmpty
-                    || (state.pendingConfirmation != nil
-                        && !Set(words).intersection(yesNo).isEmpty))
-                && !isEchoOfSpeech(text)
+            // v0.9.3 STOP MUST ALWAYS WORK: stop/ruko/chup/mute
+            // anywhere in the partial (incl. "Jarvis stop",
+            // mis-heard extra words) stops instantly. Echo check
+            // NEVER blocks stop — Jay shouting stop over news
+            // must win over every gate.
+            let hasInterrupt = !Set(words).intersection(interruptWords).isEmpty
+            let isShortInterrupt = hasInterrupt
+                || (words.count <= 3
+                    && state.pendingConfirmation != nil
+                    && !Set(words).intersection(yesNo).isEmpty
+                    && !isEchoOfSpeech(text))
             if isShortInterrupt {
                 if state.pendingConfirmation != nil,
                    !Set(words).intersection(yesNo).isEmpty,
@@ -1141,9 +1150,12 @@ final class VoiceEngine: NSObject, ObservableObject,
                     return
                 }
                 if words.contains("mute") {
-                    setMuted(true, announce: true)
-                } else if isSpeechActive {
-                    pauseSpeakingForInterrupt()
+                    setMuted(true)
+                } else if isSpeechActive || isSpeechPaused {
+                    // Hard stop: news/long reply dies NOW, queues
+                    // cleared, nothing resumes by itself.
+                    stopSpeaking()
+                    echoGateUntil = nil
                     beginAwaitingWindow()
                     setStatus(.hearing)
                 }
@@ -2129,21 +2141,28 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// Lekha), English plan -> Settings English voice (auto
     /// Daniel). Base rate/pitch are fixed for the whole reply.
     private func makeVoicePlan(isHindi: Bool) -> SpeechVoicePlan {
-        let voice = pickVoice(hindi: isHindi)
+        // v0.9.3 ONE CONSTANT VOICE ALWAYS: Daniel (Settings
+        // voice) for English AND Hindi/Hinglish. Never female/
+        // male switching. Hinglish stays Roman so Daniel reads
+        // it acceptably; Devanagari is romanised in normalise.
+        _ = isHindi
+        let voice = pickVoice()
+        let mult = Float(min(1.6, max(0.6,
+            state.settings.speechRateMultiplier)))
         let baseRate: Float
         let basePitch: Float
         switch state.settings.voiceProfile {
         case .jarvis:
-            baseRate = isHindi ? 0.48 : 0.50
+            baseRate = min(0.75, 0.54 * mult)  // normal, not slow
             basePitch = 0.95
         case .ultron:
-            baseRate = 0.46
+            baseRate = min(0.72, 0.50 * mult)
             basePitch = 0.60
         }
         let plan = SpeechVoicePlan(
             id: nextVoicePlanID, voice: voice, isHindi: isHindi,
             baseRate: baseRate, basePitch: basePitch,
-            sayRate: Int((baseRate / 0.50 * 175).rounded()))
+            sayRate: Int((baseRate / 0.54 * 190).rounded()))
         nextVoicePlanID += 1
         lastReplyWasHindi = isHindi
         selectedVoiceName = plan.label
@@ -2649,7 +2668,19 @@ final class VoiceEngine: NSObject, ObservableObject,
         // Transliteration follows the LOCKED voice, not this
         // sentence: a Hindi-locked reply transliterates every
         // sentence; an English-locked reply never gets Devanagari.
-        guard transliterate else { return result }
+        guard transliterate else {
+            // v0.9.3 one constant Daniel voice: romanise any
+            // Devanagari to Hinglish so he pronounces it, never
+            // switches to a female Hindi voice.
+            if result.unicodeScalars.contains(where: {
+                (0x0900...0x097F).contains($0.value)
+            }), let latin = result.applyingTransform(.toLatin,
+                                                     reverse: false) {
+                return latin.applyingTransform(.stripDiacritics,
+                                               reverse: false) ?? latin
+            }
+            return result
+        }
         let words: [String: String] = [
             "hai": "है", "hain": "हैं", "karo": "करो", "kar": "कर",
             "raha": "रहा", "rahi": "रही", "nahi": "नहीं", "kya": "क्या",
@@ -2698,7 +2729,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         let previousHindi = lastReplyWasHindi
         let plan = makeVoicePlan(isHindi: hindi)
         lastReplyWasHindi = previousHindi
-        enqueueUtterance(line, isAck: true, bypassMute: true, plan: plan)
+        enqueueUtterance(line, isAck: true, plan: plan)  // mute absolute: no bypass
     }
 
     /// System voices only (no cloning). Guaranteed fallback chain:
@@ -2877,7 +2908,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         // didStart watchdog falling back to /usr/bin/say if the
         // synthesizer stays silent. Result lands in
         // lastSpeakEngine/lastSpeakResult for diagnostics.
-        enqueueUtterance(phrase, isAck: false, bypassMute: true,
+        enqueueUtterance(phrase, isAck: false,
                          plan: planForReply(phrase, inherited: nil))
     }
 

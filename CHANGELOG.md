@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.3 (build 23) — Stop/mute absolute, one constant voice (2026-12-24)
+- STOP ALWAYS WORKS: "Jarvis stop/stop/ruko/chup" anywhere in partial, any length, echo gate never blocks stop; hard stop clears queues (news/long replies die instantly).
+- MUTE ABSOLUTE: button/voice mute = instant hard stop, say process killed, total silence, no spoken confirmation, no UI text read aloud. Unmute short ack only.
+- NEWS STAYS ON HUD: news/weather/trending no longer opens Studios/Brain centre; briefing spoken on HUD, interruptible.
+- ONE CONSTANT VOICE: Daniel (Settings voice) for English + Hindi/Hinglish always; Devanagari romanised; never male/female switching. Single Settings picker.
+- SPEED COMMANDS: "tez bolo/speed badhao/faster" and "slow bolo/dheere bolo/slower" adjust persistent TTS rate; default normal (0.54), not slow.
+
 ## 0.9.2 (build 22) — One locked voice per reply (2026-12-24)
 - DOUBLE VOICE FIXED: Jay heard male -> female -> male inside single replies. Root causes eliminated: per-sentence language detection switching Daniel (male en-GB) / Lekha (female hi-IN) mid-reply, emphasis fragments re-picking voice, acks/fillers picking independently, say fallback retrying in the system default voice (Samantha), and random per-sentence rate/pitch jitter.
 - ONE LOCKED VOICE PLAN per reply, chosen once from the dominant language of the WHOLE reply (sentence word-count vote). Every sentence, emphasis fragment, streaming chunk and pause/resume item carries the same plan. Settings Hindi/English voice picks respected.

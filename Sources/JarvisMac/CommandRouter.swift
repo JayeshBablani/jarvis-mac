@@ -210,10 +210,30 @@ final class CommandRouter {
         if let muteIntent = voiceMuteIntent(cmd) {
             if muteIntent {
                 // Spoken confirmation bypasses mute gate (v0.8.0).
-                voice?.setMuted(true, announce: true)
+                voice?.setMuted(true)
             } else {
                 voice?.setMuted(false, announce: true)
             }
+            return
+        }
+
+        // v0.9.3 STOP always: hard stop speech, stay listening.
+        if cmd == "stop" || cmd == "jarvis stop" || cmd == "ruko"
+            || cmd == "chup" || cmd.hasSuffix(" stop") {
+            voice?.stopSpeaking()
+            return
+        }
+        // v0.9.3 speech speed, before volume ("tez" ambiguity).
+        if cmd.contains("tez bolo") || cmd.contains("speed badhao")
+            || cmd.contains("faster") || cmd.contains("jaldi bolo")
+            || cmd.contains("talking speed") && cmd.contains("increas") {
+            voice?.adjustSpeechSpeed(faster: true)
+            return
+        }
+        if cmd.contains("slow bolo") || cmd.contains("dheere bolo")
+            || cmd.contains("dhire bolo") || cmd.contains("speed kam")
+            || cmd.contains("slower") {
+            voice?.adjustSpeechSpeed(faster: false)
             return
         }
 
@@ -430,7 +450,9 @@ final class CommandRouter {
             || cmd.contains("mausam") || cmd.contains("weather")
             || cmd.contains("trending") || cmd.contains("brain se")
             || cmd.hasPrefix("brain ") {
-            state.hudMode = .brain
+            // v0.9.3 NEWS STAYS ON HUD: never open Studios/centre,
+            // briefing spoken here, interruptible by "stop".
+            state.hudMode = .command
             say(hindi ? "Duniya bhar se taaza khabar la raha hoon, sir."
                       : "Fetching the latest from around the world, sir.")
             Task { [weak self] in
@@ -1060,7 +1082,7 @@ final class CommandRouter {
     /// Brain/local-LLM path shared by news/weather fuzzy matches and
     /// unknown questions. Speaks an ack first, then the answer.
     private func askBrain(_ original: String, hindi: Bool) {
-        state.hudMode = .brain
+        state.hudMode = .command  // v0.9.3 stay on HUD
         say(hindi ? "Ek minute, sir. Soch ke batata hoon."
                   : "One moment, sir. Thinking.")
         Task { [weak self] in

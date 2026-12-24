@@ -100,26 +100,17 @@ struct SettingsView: View {
                 }
             }
 
-            // v0.9.2: ONE locked voice per reply, chosen from the
-            // reply's dominant language — Hindi-dominant uses the
-            // Hindi voice below, English-dominant uses Daniel.
-            // Never switches male/female mid-reply.
-            Picker("Hindi / Hinglish voice",
-                   selection: binding(\.hindiVoiceIdentifier)) {
-                Text("Auto — best Hindi voice").tag("")
-                ForEach(Self.voices(languagePrefix: "hi"), id: \.identifier) { v in
-                    Text("\(v.name) (\(v.language))").tag(v.identifier)
-                }
-            }
-            Picker("English voice", selection: binding(\.voiceIdentifier)) {
+            // v0.9.3 ONE CONSTANT VOICE for everything (English +
+            // Hindi/Hinglish). Never male/female switching.
+            Picker("Jarvis voice (one voice, all languages)",
+                   selection: binding(\.voiceIdentifier)) {
                 Text("Auto — Daniel (en-GB)").tag("")
                 ForEach(Self.voices(languagePrefix: "en"), id: \.identifier) { v in
                     Text("\(v.name) (\(v.language))").tag(v.identifier)
                 }
             }
             HStack(spacing: 10) {
-                Button("Test Hindi voice") { voice.testVoice(hindi: true) }
-                Button("Test English voice") { voice.testVoice(hindi: false) }
+                Button("Test voice") { voice.testVoice(hindi: false) }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Better voice chahiye? System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi me Lekha (Enhanced) aur English (UK) me Daniel (Enhanced) download karo. Download ke baad yahan picker me dikhegi, Jarvis khud best wali chunege. Normal speed, saaf punctuation pauses ke saath bolega.")
