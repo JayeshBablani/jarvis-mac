@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4 (build 24) — Wake+command one breath, no Studios hijack (2026-12-24)
+- WAKE+COMMAND LOST FIXED: "Jarvis do this do that for me" only got "yes sir" and the command was deleted except the tail. Root causes: spoken ack fired after 300ms (before ASR partials delivered command words) and restarted recognition mid-command; echo gate then discarded the command spoken over the ack; finalise re-acked; "...for me" tail was held as a fragment and expired silently. Now ack waits 850ms, never restarts recognition from a partial, command over/after ack cuts the ack and routes, no double ack, complete commands never fragment-held.
+- NO STUDIOS HIJACK EVER: search/verify/research/learn/edit/photo/workflow/asset commands run in background and report on HUD. Studios opens only on explicit "studios kholo / open studios" (setup/edit-studio explicit phrases unchanged). "HUD par wapas" returns; returning to HUD closes the Studios sheet hands-free.
+- HANDS-FREE COMPLETE: no manual mid-task steps (no pick/select/press replies) except dangerous confirmations.
+- All v0.9.3 fixes intact (stop/mute absolute, one constant voice, speed commands, news on HUD).
+
 ## 0.9.3 (build 23) — Stop/mute absolute, one constant voice (2026-12-24)
 - STOP ALWAYS WORKS: "Jarvis stop/stop/ruko/chup" anywhere in partial, any length, echo gate never blocks stop; hard stop clears queues (news/long replies die instantly).
 - MUTE ABSOLUTE: button/voice mute = instant hard stop, say process killed, total silence, no spoken confirmation, no UI text read aloud. Unmute short ack only.

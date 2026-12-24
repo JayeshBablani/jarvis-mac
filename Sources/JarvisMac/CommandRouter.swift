@@ -255,6 +255,25 @@ final class CommandRouter {
             return
         }
 
+        // v0.9.4 NO STUDIOS HIJACK EVER: Studios opens ONLY when
+        // Jay explicitly asks. Every other command (search, verify,
+        // research, learn, edit, photo, workflow) runs in the
+        // background and reports back on the HUD - hands-free,
+        // Jay never touches the MacBook mid-task.
+        if cmd.contains("studios kholo") || cmd.contains("open studios")
+            || cmd.contains("studio kholo") || cmd.contains("studios dikhao")
+            || cmd.contains("studios open") {
+            state.hudMode = .creativeStudio
+            say(hindi ? "Studios khol diya, sir." : "Studios open, sir.")
+            return
+        }
+        if cmd.contains("hud par wapas") || cmd.contains("back to hud")
+            || cmd.contains("studios band") || cmd.contains("close studios") {
+            state.hudMode = .command
+            say(hindi ? "HUD par wapas aa gaya, sir." : "Back on the HUD, sir.")
+            return
+        }
+
         // Theme / persona.
         if cmd.contains("ultron") && (cmd.contains("mode") || cmd.contains("theme")
             || cmd.contains("ban jao") || cmd.contains("activate")) {
@@ -428,7 +447,7 @@ final class CommandRouter {
         if case .none = YouTubeLearningStore.voiceIntent(from: original) {
             // not a YouTube-learning command; fall through
         } else {
-            state.hudMode = .youtubeLearning
+            state.hudMode = .command  // v0.9.4 background, HUD result
             say(hindi ? "Ek minute, sir. Video seekh raha hoon." : "One moment, sir. Studying that video.")
             Task { [weak self] in
                 let reply = await YouTubeLearningStore.shared.handleVoiceCommand(original)
@@ -437,12 +456,12 @@ final class CommandRouter {
             return
         }
         if let reply = CreativeStudioEngine.shared.handleVoiceCommand(original) {
-            state.hudMode = .creativeStudio
+            state.hudMode = .command  // v0.9.4 background, HUD result
             say(reply)
             return
         }
         if let reply = WorkflowEngine.shared.handleVoiceCommand(original) {
-            state.hudMode = .workflow
+            state.hudMode = .command  // v0.9.4 background, HUD result
             say(reply)
             return
         }
@@ -489,13 +508,13 @@ final class CommandRouter {
             if cmd.contains("sfx") || cmd.contains("music") || cmd.contains("asset")
                 || cmd.contains("youtube") || cmd.contains("space saaf")
                 || cmd.contains("final hai") {
-                state.hudMode = .assetScout
+                state.hudMode = .command  // v0.9.4 background, HUD result
             }
             say(reply)
             return
         }
         if let reply = PhotoStudioEngine.shared.handleVoiceCommand(original) {
-            state.hudMode = .photoStudio
+            state.hudMode = .command  // v0.9.4 background, HUD result
             say(reply)
             return
         }
@@ -1034,7 +1053,7 @@ final class CommandRouter {
         case .news, .weather:
             askBrain(original, hindi: hindi)
         case .script:
-            state.hudMode = .creativeStudio
+            state.hudMode = .command  // v0.9.4 background, HUD result
             Task { [weak self] in
                 if let reply = await ConversationalCreativeEngine.shared
                     .handleUtterance(original) {
@@ -1436,21 +1455,21 @@ final class CommandRouter {
         // Learning dashboard + memory summary.
         if cmd.contains("kya seekha") || cmd.contains("what have you learned")
             || cmd.contains("learning dikhao") || cmd.contains("memory dikhao") {
-            state.hudMode = .learning
+            state.hudMode = .command  // v0.9.4 background, HUD result
             let store = LearningStore.shared
             let proposals = store.minePatterns()
             say(hindi
-                ? "Sir, ab tak \(store.memories.count) cheezein seekhi hain, \(store.aliases.count) aliases yaad hain, aur \(store.proposals.filter { !$0.approved }.count + proposals.count) automation proposals aapke approval ke liye hain. Details screen par hain."
-                : "Sir, I have learned \(store.memories.count) things and \(store.aliases.count) aliases, with automation proposals awaiting your approval. Details on screen.")
+                ? "Sir, ab tak \(store.memories.count) cheezein seekhi hain, \(store.aliases.count) aliases yaad hain, aur \(store.proposals.filter { !$0.approved }.count + proposals.count) automation proposals aapke approval ke liye hain. Details HUD par hain."
+                : "Sir, I have learned \(store.memories.count) things and \(store.aliases.count) aliases, with automation proposals awaiting your approval. Details on the HUD.")
             return true
         }
         if cmd.contains("automation") && (cmd.contains("proposal") || cmd.contains("suggest")
             || cmd.contains("batao") || cmd.contains("dikhao")) {
-            state.hudMode = .learning
+            state.hudMode = .command  // v0.9.4 background, HUD result
             _ = LearningStore.shared.minePatterns()
             let pending = LearningStore.shared.proposals.filter { !$0.approved }
             if let first = pending.first {
-                say("Sir, ek proposal hai: \(first.detail) Approve karne ke liye Learning screen par jaiye.")
+                say("Sir, ek proposal hai: \(first.detail) Approve karna ho to bas boliye approve karo.")
             } else {
                 say(hindi ? "Sir, abhi koi automation proposal nahi hai. Kuch din commands use kijiye, pattern dikhega to bataunga."
                           : "No automation proposals yet, sir. Use me for a few days and I shall spot the patterns.")
@@ -1460,8 +1479,8 @@ final class CommandRouter {
         if cmd.contains("seekhna band") || cmd.contains("stop learning")
             || cmd.contains("observation band") {
             LearningStore.shared.observationEnabled = false
-            say(hindi ? "Theek hai, sir. Observation band kar diya. Purani memory Learning screen se delete kar sakte hain."
-                      : "Observation off, sir. You can delete old memory from the Learning screen.")
+            say(hindi ? "Theek hai, sir. Observation band kar diya. Purani memory delete karni ho to bol dijiye."
+                      : "Observation off, sir. Tell me if you want old memory deleted.")
             return true
         }
         if cmd.contains("seekhna chalu") || cmd.contains("start learning")
@@ -1500,28 +1519,31 @@ final class CommandRouter {
         if cmd.contains("reference seekho") || cmd.contains("reference video")
             || cmd.contains("edit studio") || cmd.contains("style seekho") {
             state.hudMode = .editStudio
+            // Explicit "edit studio" phrase only opens it; reference
+            // learning by voice stays on HUD and runs hands-free.
+            if !cmd.contains("edit studio") { state.hudMode = .command }
             say(hindi
-                ? "Edit Studio khol diya, sir. Reference video chunein, main uske cuts, pacing, volume aur colour study karke style profile bana dunga. Competitor ka audio ya assets copy nahi honge, sirf style seekhunga."
-                : "Edit Studio open, sir. Choose the reference video and I shall study its cuts, pacing, volume and colour into a style profile. Style only — never their audio or assets.")
+                ? "Samajh gaya, sir. Reference ka style seekh raha hoon - cuts, pacing, volume, colour. Competitor ka audio ya assets copy nahi honge, sirf style. Result HUD par dunga."
+                : "Understood, sir. Studying the reference style - cuts, pacing, volume, colour. Style only, never their audio or assets. Result on the HUD.")
             return true
         }
         if cmd.contains("is clip ko") && cmd.contains("edit")
             || cmd.contains("clip edit karo") || cmd.contains("video edit karo") {
-            state.hudMode = .editStudio
+            state.hudMode = .command  // v0.9.4 background, HUD result
             if EditEngine.shared.profiles.isEmpty {
-                say(hindi ? "Sir, pehle ek reference style seekhna hoga. Edit Studio me reference video dijiye."
-                          : "Sir, I need a reference style first. Add a reference video in Edit Studio.")
+                say(hindi ? "Sir, pehle ek reference style seekhna hoga. Reference kholke boliye ye wali video seekho, main khud seekh lunga."
+                          : "Sir, I need a reference style first. Open the reference and say ye wali video seekho, I will learn it myself.")
             } else {
-                say(hindi ? "Edit Studio ready hai, sir. Apni clip chunein, style select karein — main plan bana kar timeline editor app me khol dunga, edit/export wahi hoga."
-                          : "Edit Studio ready, sir. Pick your clip and style; I shall build the plan and open the timeline in your editor app — editing and export happen there.")
+                say(hindi ? "Theek hai, sir. Main khud plan bana kar timeline editor app me khol dunga, aapko kuch touch nahi karna. Result HUD par milega."
+                          : "On it, sir. I will build the plan and open the timeline in your editor app myself, nothing for you to touch. Result on the HUD.")
             }
             return true
         }
         if cmd.contains("final cut me kholo") || cmd.contains("final cut mein kholo")
             || cmd.contains("open in final cut") {
             if let plan = EditEngine.shared.lastPlan {
-                state.hudMode = .editStudio
-                say("Sir, plan ready hai. Edit Studio me clip select karke “Final Cut me kholo” dabaiye — timeline seedha Final Cut me khulegi, export bhi wahi hoga. Plan: \(plan.summary)")
+                state.hudMode = .command  // v0.9.4 background, HUD result
+                say("Sir, plan ready hai. Main khud timeline Final Cut me khol raha hoon, aapko kuch dabana nahi hai, export bhi wahi hoga. Plan: \(plan.summary)")
             } else {
                 say(AppDelegationRouter.shared.open(
                     category: .videoEdit, explicitAppID: "finalcut",

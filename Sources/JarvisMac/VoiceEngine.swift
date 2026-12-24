@@ -430,6 +430,8 @@ final class VoiceEngine: NSObject, ObservableObject,
     private var bootstrapped = false
     private var latestPartial = ""
     private var wakeAnnouncedThisUtterance = false
+    /// v0.9.4: when the spoken wake ack last fired (re-ack guard).
+    private var lastWakeAckAt: Date?
     private var awaitingSince: Date?
     private var sessionStartedAt: Date?
     private var lastCallbackAt: Date?
@@ -1120,7 +1122,33 @@ final class VoiceEngine: NSObject, ObservableObject,
         // never hear itself, reply to itself, or loop.
         let inEchoGate = isSpeechActive
             || (echoGateUntil.map { Date() < $0 } ?? false)
-        if inEchoGate {
+        // v0.9.4 WAKE+COMMAND ONE BREATH: a command spoken over /
+        // right after the short wake ack ("Jarvis do this for me")
+        // must NEVER be eaten by the echo gate. If real command
+        // words are present (wake + "yes sir" echo stripped, not
+        // echo of our speech, no stop word), cut the ack and fall
+        // through to normal awaiting-command handling below.
+        var commandOverAck = false
+        let ackRecent = lastWakeAckAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
+        if inEchoGate, isSpeakingAck || ackRecent
+            || (wakeAnnouncedThisUtterance && !isSpeechActive) {
+            let candidate = commandCandidate(from: text)
+            let candidateWords = Self.normalize(candidate)
+                .split(separator: " ").map(String.init)
+            let stopWords: Set<String> = ["ruko", "ruk", "chup",
+                                          "stop", "mute", "wait"]
+            if !candidateWords.isEmpty,
+               Set(candidateWords).intersection(stopWords).isEmpty,
+               !isEchoOfSpeech(candidate) {
+                commandOverAck = true
+                ackTask?.cancel()
+                ackTask = nil
+                if isSpeakingAck { stopSpeaking() }
+                echoGateUntil = nil
+                sessionPollutedByEcho = false
+            }
+        }
+        if inEchoGate, !commandOverAck {
             let normalized = Self.normalize(text)
             let words = normalized.split(separator: " ").map(String.init)
             let interruptWords: Set<String> = ["ruko", "ruk", "chup",
@@ -1217,11 +1245,12 @@ final class VoiceEngine: NSObject, ObservableObject,
                 state.transcript = command
                 scheduleSilenceFinalise(after: Self.endpointSilenceWakeCommand)
             } else {
-                // Bare wake so far. Give Jay ~300ms to keep talking; if no
-                // command words arrive, speak "Yes, sir?" — total perceived
-                // latency is the partial delay + 300ms, not 1.2s+ of silence.
+                // Bare wake so far. Give Jay ~850ms to keep talking; if no
+                // command words arrive, speak "Yes, sir?". v0.9.4: the
+                // old 300ms ack fired before ASR partials delivered the
+                // command words, then restarted recognition and ate them.
                 state.transcript = text
-                scheduleSpokenAck(after: 0.3)
+                scheduleSpokenAck(after: 0.85)
             }
             return
         }
@@ -1259,12 +1288,28 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// Spoken "Yes, sir?" + clean session for the command. The engine/tap
     /// keep running, so Jay can talk over the ack tail (barge-in) and the
     /// command transcript starts clean (no "hello jarvis yes sir …").
-    private func fireWakeAck() {
+    private func fireWakeAck(restartRecognition: Bool = false) {
+        // v0.9.4: never re-ack the same bare wake (finalise of the
+        // wake utterance used to ack a second time over the command).
+        if let last = lastWakeAckAt, Date().timeIntervalSince(last) < 2.5,
+           awaitingCommand {
+            if restartRecognition, isListening {
+                beginRecognition(reason: "bare wake finalised — clean command session")
+            }
+            return
+        }
+        lastWakeAckAt = Date()
         beginAwaitingWindow()
         lastWakeAt = Date()
         keepHUDOpen(seconds: 20)
         acknowledge()
-        if isListening {
+        // v0.9.4 CRITICAL: do NOT restart recognition here when the
+        // ack came from a partial — Jay may already be mid-command
+        // ("Jarvis do this…") and restarting ate everything except
+        // the tail. Same session keeps capturing; commandCandidate
+        // strips wake + "yes sir" echo. Restart only when the wake
+        // utterance already finalised (task ended, nothing in flight).
+        if restartRecognition, isListening {
             beginRecognition(reason: "wake ack — clean command session")
         }
         setStatus(isSpeechActive ? .speaking : .hearing)
@@ -1302,7 +1347,13 @@ final class VoiceEngine: NSObject, ObservableObject,
         // v0.9.1: never route echo / speech-gate transcripts.
         let confirmAnswer = state.pendingConfirmation != nil
             && Self.normalize(utterance).split(separator: " ").count <= 3
-        if !confirmAnswer,
+        // v0.9.4: a real command finalising during/just after the
+        // wake ack is Jay's, not echo — route it, never discard.
+        let awaitingCandidate = awaitingCommand
+            ? commandCandidate(from: utterance) : ""
+        let commandOverAckFinal = !awaitingCandidate.isEmpty
+            && !isEchoOfSpeech(awaitingCandidate)
+        if !confirmAnswer, !commandOverAckFinal,
            isSpeechActive || (echoGateUntil.map { Date() < $0 } ?? false)
             || isEchoOfSpeech(utterance) {
             sessionPollutedByEcho = false
@@ -1325,7 +1376,7 @@ final class VoiceEngine: NSObject, ObservableObject,
                 // fragment is preserved for the continuation).
                 ackTask?.cancel()
                 ackTask = nil
-                fireWakeAck()
+                fireWakeAck(restartRecognition: true)
             } else {
                 routeOrHold(command: command)
             }
@@ -1350,7 +1401,7 @@ final class VoiceEngine: NSObject, ObservableObject,
                     onWakeDetected?()
                     onRequestShowHUD?()
                 }
-                fireWakeAck()
+                fireWakeAck(restartRecognition: true)
             }
             return
         }
@@ -1359,7 +1410,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         if let wake = Self.detectWake(in: utterance,
                                       extraWakePhrase: state.settings.wakePhrase),
            wake.command == nil || wake.command?.isEmpty == true {
-            fireWakeAck()
+            fireWakeAck(restartRecognition: true)
             return
         }
         routeOrHold(command: commandCandidate(from: utterance))
@@ -1469,7 +1520,9 @@ final class VoiceEngine: NSObject, ObservableObject,
             "kholo", "batao", "karo", "lo", "band", "chalu", "open",
             "close", "scan", "clean", "saaf", "chalao", "dikhao",
             "sunao", "likho", "banao", "check", "delete", "dilit",
-            "hatao", "edit", "remove"
+            "hatao", "edit", "remove", "do", "play", "search",
+            "verify", "find", "tell", "show", "make", "write",
+            "dhundho", "dhoondho", "khojo"
         ]
         let tailIncomplete: Set<String> = [
             "my", "the", "a", "an", "for", "to", "of", "ka", "ki", "ke",
@@ -1477,7 +1530,14 @@ final class VoiceEngine: NSObject, ObservableObject,
             "mera", "meri", "mere", "se"
         ]
         if let last = words.last, tailIncomplete.contains(last) {
-            return true
+            // v0.9.4: "...do that for me" is a COMPLETE command —
+            // a trailing "me/for" on a longer utterance with an
+            // action verb must not be held as a fragment and lost.
+            let hardTail: Set<String> = ["my", "the", "a", "an", "ka",
+                                         "ki", "ke", "ko", "aur", "and"]
+            if hardTail.contains(last) { return true }
+            if words.count <= 3 { return true }
+            if Set(words).intersection(actionVerbs).isEmpty { return true }
         }
         if let first = words.first, first == "can" || first == "could",
            words.count <= 4,

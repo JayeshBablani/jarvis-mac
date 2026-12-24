@@ -208,7 +208,9 @@ struct HUDView: View {
                 openSetupWindow()
                 return
             }
-            guard mode != .command else { return }
+            // v0.9.4: returning to HUD closes Studios hands-free;
+            // Jay never has to touch the MacBook to get back.
+            guard mode != .command else { showStudios = false; return }
             selectedStudio = mode
             showStudios = true
         }
