@@ -46,6 +46,9 @@ struct DownloadItem: Identifiable, Codable {
     let licence: String
     let installSubpath: String
     let kind: String            // "model" | "tool" | "voice" | "guide"
+    /// v0.8.0: heavy/optional items NEVER auto-download (Qwen
+    /// 14B/32B). Manual explicit tap only, with warning in UI.
+    var manualOnly: Bool = false
     let guideText: String?
     /// Only set when verified from the official source. Nil = the app
     /// uses trust-on-first-use with a confirmation step (see header).
@@ -564,14 +567,14 @@ final class DownloadManager: ObservableObject {
             DownloadItem(
                 id: "blueutil",
                 name: "blueutil — Bluetooth control",
-                purpose: "REQUIRED module: “Bluetooth on/off karo” voice command ke liye. Jarvis ise khud auto-download karke install karega (official toy/blueutil GitHub release se) — Terminal/Homebrew ki zaroorat nahi. Agar Mac par pehle se blueutil hai (Homebrew/PATH), wahi use hoga, dobara download nahi hoga.",
-                urlString: "https://github.com/toy/blueutil/releases/latest",
+                purpose: "Bluetooth on/off voice command ke liye. Sach ye hai: blueutil ke GitHub releases me macOS binary hota hi nahi (v0.8.0 me verify kiya), isliye Jarvis ise download kar hi nahi sakta — pehle wala auto-download isiliye fail hota tha. Ek baar Homebrew se install karna padega, steps neeche hain. Baaki Jarvis bina iske pura chalega.",
+                urlString: nil,
                 sizeEstimateMB: 1,
-                required: true,
-                licence: "MIT (toy/blueutil). Downloaded from the official GitHub release; verify-run (--help) + size check ke baad hi installed mana jayega.",
+                required: false,
+                licence: "MIT (toy/blueutil), free via Homebrew.",
                 installSubpath: "blueutil/blueutil",
-                kind: "tool",
-                guideText: "Auto-install: Jarvis GitHub release se macOS binary laakar Application Support/JarvisMac/tools/blueutil me rakhega. Agar download kabhi fail ho jaye toh fallback: Terminal me 'brew install blueutil', ya Control Centre se Bluetooth toggle karo."
+                kind: "guide",
+                guideText: "Step 1: Terminal kholo (Cmd+Space, Terminal likho). Step 2: Homebrew nahi hai toh ye paste karo: /bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"  Step 3: brew install blueutil  Step 4: Jarvis restart karo — Bluetooth command chal jayega. Dono commands copy karne ke buttons neeche hain."
             )
         ]
     }
@@ -693,10 +696,22 @@ final class DownloadManager: ObservableObject {
 
     /// Kick off background downloads for every not-yet-installed,
     /// non-guide catalog item. Safe to call repeatedly.
+    /// Items Jay paused/removed/declined: NEVER auto-restart,
+    /// across launches, until he explicitly taps Download again.
+    var declinedIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(
+            forKey: "JarvisSetup.declinedIDs") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue),
+              forKey: "JarvisSetup.declinedIDs") }
+    }
+
     func autoStartDownloads() {
         guard autoDownloadEnabled else { return }
         refreshStates()
-        for item in catalog where item.kind != "guide" && !isInstalledOnDisk(item) {
+        for item in catalog where item.kind != "guide"
+            && !item.manualOnly
+            && !declinedIDs.contains(item.id)
+            && !isInstalledOnDisk(item) {
             // A stall-parked OPTIONAL item stays paused until Jay taps
             // Resume. A REQUIRED item (blueutil) must install, so each
             // launch retries it with a fresh mirror cycle (bounded
@@ -776,6 +791,10 @@ final class DownloadManager: ObservableObject {
     // MARK: Download / pause / resume / remove
 
     func download(_ item: DownloadItem) {
+        // Explicit tap = Jay changed his mind: un-decline.
+        var declined = declinedIDs
+        declined.remove(item.id)
+        declinedIDs = declined
         guard item.kind != "guide", item.urlString != nil else {
             statusLine = "\(item.name): ye guide item hai — neeche diye steps follow karo."
             return
@@ -817,6 +836,9 @@ final class DownloadManager: ObservableObject {
     }
 
     func pause(_ item: DownloadItem) {
+        var declined = declinedIDs
+        declined.insert(item.id)
+        declinedIDs = declined
         if tasks[item.id] == nil, retryWorkItems[item.id] != nil {
             retryWorkItems[item.id]?.cancel()
             retryWorkItems[item.id] = nil
@@ -887,6 +909,9 @@ final class DownloadManager: ObservableObject {
     }
 
     func remove(_ item: DownloadItem) {
+        var declined = declinedIDs
+        declined.insert(item.id)
+        declinedIDs = declined
         // A Homebrew/PATH copy is not Jarvis's to delete.
         if (item.id == "ffmpeg" || item.id == "blueutil"),
            let dest = installedURL(for: item),
@@ -1776,9 +1801,14 @@ struct SetupCentreView: View {
                         .stroke(Color.orange.opacity(0.5), lineWidth: 1))
                 }
                 permissionsRow
-                ForEach(manager.catalog) { item in
-                    row(for: item)
-                }
+                // Downloads clearly separated (v0.8.0 premium layout)
+                downloadSection("⬇  DOWNLOADS — AUTO",
+                                items: manager.catalog.filter {
+                                    $0.kind != "guide" && !$0.manualOnly })
+                downloadSection("⚠  HEAVY MODELS — MANUAL ONLY, KABHI AUTO NAHI",
+                                items: manager.catalog.filter { $0.manualOnly })
+                downloadSection("📖  GUIDES — EK BAAR KE STEPS",
+                                items: manager.catalog.filter { $0.kind == "guide" })
                 footer
             }
             .padding(20)
@@ -1832,6 +1862,24 @@ struct SetupCentreView: View {
         }
     }
 
+    @ViewBuilder
+    private func downloadSection(_ title: String,
+                                 items: [DownloadItem]) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .tracking(1.5)
+                        .foregroundStyle(cyan)
+                    Rectangle().fill(cyan.opacity(0.35))
+                        .frame(height: 1)
+                }
+                ForEach(items) { item in row(for: item) }
+            }
+        }
+    }
+
     private func downloadRequired() {
         for item in manager.catalog where item.required {
             switch manager.states[item.id] ?? .notDownloaded {
@@ -1862,6 +1910,21 @@ struct SetupCentreView: View {
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.8))
             Text("Microphone + Speech Recognition bina awaaz nahi chalegi. Accessibility dictation aur app control ke liye hai. ✓ = mil gaya, ✗ = nahi mila, ? = abhi pata nahi.")
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.75))
+            HStack(spacing: 8) {
+                Image(systemName: "rectangle.inset.filled.and.person.filled")
+                    .foregroundStyle(.orange)
+                Text("Screen Recording abhi nahi mili hai — iske bina Jarvis screen par khuli video/photo ko 'ye wala' bolne par dekh nahi payega. Jarvis screen record karke kahin bhejta nahi; sirf usi pal dekhne ke liye hai jab tum bolo.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.85))
+                Spacer()
+                Button("Screen Recording settings kholo") {
+                    PermissionsHelper.openSettings(
+                        PermissionsHelper.screenRecordingSettingsURL)
+                }
+                .buttonStyle(HUDButtonStyle(cyan: cyan))
+            }
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.75))
         }
@@ -1926,9 +1989,13 @@ struct SetupCentreView: View {
             }
             buttons(for: item, state: state)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(cyan.opacity(0.35), lineWidth: 1))
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 16).fill(LinearGradient(
+            colors: [Color.white.opacity(0.07), deepBlue.opacity(0.10)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .overlay(RoundedRectangle(cornerRadius: 16)
+            .stroke(cyan.opacity(0.45), lineWidth: 1.2))
+        .shadow(color: cyan.opacity(0.12), radius: 8)
     }
 
     private func sizeText(for item: DownloadItem) -> String {
@@ -1995,12 +2062,25 @@ struct SetupCentreView: View {
                     .buttonStyle(HUDButtonStyle(cyan: cyan))
             }
             if item.id == "blueutil", state != .installed {
-                Button("Fallback: copy brew install blueutil") {
+                Button("1. Copy Homebrew install command") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("brew install blueutil", forType: .string)
-                    manager.statusLine = "Fallback command copy ho gaya — sirf tab chahiye jab auto-download fail ho. Terminal me paste karke Enter dabao."
+                    NSPasteboard.general.setString(
+                        "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"",
+                        forType: .string)
+                    manager.statusLine = "Homebrew command copy ho gaya — Terminal me paste karke Enter dabao (sirf agar Homebrew pehle se nahi hai)."
                 }
                 .buttonStyle(HUDButtonStyle(cyan: cyan))
+                Button("2. Copy: brew install blueutil") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("brew install blueutil", forType: .string)
+                    manager.statusLine = "Copy ho gaya — Homebrew ke baad Terminal me paste karke Enter dabao, phir Jarvis restart karo."
+                }
+                .buttonStyle(HUDButtonStyle(cyan: cyan))
+            }
+            if item.manualOnly, state == .notDownloaded {
+                Text("⚠ Heavy optional — auto-download kabhi nahi hoga. Sirf tumhare Download tap par aayega.")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.orange)
             }
             switch state {
             case .notDownloaded where item.kind != "guide":

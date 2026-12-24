@@ -209,13 +209,10 @@ final class CommandRouter {
         // only, which is exactly the mode Jay asked for.
         if let muteIntent = voiceMuteIntent(cmd) {
             if muteIntent {
-                voice?.setMuted(true)
-                say("Muted, sir. Ab sirf typed replies dunga — sunna chalu rahega. "
-                    + "Voice wapas chahiye to boliye: unmute.")
+                // Spoken confirmation bypasses mute gate (v0.8.0).
+                voice?.setMuted(true, announce: true)
             } else {
-                voice?.setMuted(false)
-                say(hindi ? "Voice on, sir. Bolna shuru kar diya — ab typed plus voice, dono chalega."
-                          : "Voice on, sir. Typed plus spoken replies, as usual.")
+                voice?.setMuted(false, announce: true)
             }
             return
         }
@@ -359,7 +356,9 @@ final class CommandRouter {
         // commands (front app / tab / Finder / clipboard / screen).
         if ConversationalCreativeEngine.shared.state.stage != .idle
             || cmd.contains("script banate") || cmd.contains("creative session")
-            || cmd.contains("idea banate") {
+            || cmd.contains("idea banate") || cmd.contains("idea discuss")
+            || cmd.contains("discuss karte") || cmd.contains("script idea hai")
+            || cmd.contains("ek idea hai") {
             Task { [weak self] in
                 if let reply = await ConversationalCreativeEngine.shared.handleUtterance(original) {
                     self?.say(reply.text)
@@ -869,6 +868,33 @@ final class CommandRouter {
                                 "kachra", "junk", "faltu"]).isEmpty {
             scores[.healthScan] = min(scores[.healthScan] ?? 0, 2)
             scores[.healthClean] = min(scores[.healthClean] ?? 0, 2)
+        }
+        // v0.8.0 NO SCAN SPAM: health/battery/storage ONLY on an
+        // explicit word. Weak context words (data, laptop, check
+        // karo, space) alone must never start a scan or a
+        // battery/storage report after an unrelated command.
+        let explicitScan: Set<String> = ["scan", "scanning", "checkup",
+            "useless", "kachra", "kachara", "junk", "faltu", "garbage",
+            "jaanch", "janach", "diagnose"]
+        if tokens.intersection(explicitScan).isEmpty
+            && !normalized.contains("health check")
+            && !normalized.contains("check up") {
+            scores[.healthScan] = 0
+        }
+        let explicitClean: Set<String> = ["clean", "cleanup", "saaf",
+            "safai", "cache"]
+        if tokens.intersection(explicitClean).isEmpty
+            && !normalized.contains("clean up") {
+            scores[.healthClean] = 0
+        }
+        if !tokens.contains("battery") && !normalized.contains("percent bacha") {
+            scores[.battery] = 0
+        }
+        if tokens.intersection(["storage", "disk"]).isEmpty
+            && !normalized.contains("free space")
+            && !normalized.contains("space kitna")
+            && !normalized.contains("kitna space") {
+            scores[.storage] = 0
         }
         return scores
     }

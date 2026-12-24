@@ -377,6 +377,7 @@ struct LocalModelSpec: Identifiable, Equatable {
             licence: licence,
             installSubpath: installSubpath,
             kind: "model",
+            manualOnly: id != "qwen3-8b-q4km",
             guideText: "Official Qwen GGUF from Hugging Face (Qwen/Qwen3-8B-GGUF family). Runs via llama.cpp llama-server on 127.0.0.1 only. RAM at 8K context ≈ \(String(format: "%.0f", ramAt8KGB)) GB."
         )
     }
@@ -402,7 +403,7 @@ enum BrainCatalog {
     /// macOS + Final Cut/Chrome also open.
     static let qwen3_14B = LocalModelSpec(
         id: "qwen3-14b-q4km",
-        displayName: "Qwen3-14B (Q4_K_M) — stronger local brain",
+        displayName: "Qwen3-14B — stronger brain (manual only, ~9 GB)",
         fileName: "Qwen3-14B-Q4_K_M.gguf",
         downloadURLString: "https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/main/Qwen3-14B-Q4_K_M.gguf",
         sizeGB: 9.0,
@@ -417,7 +418,7 @@ enum BrainCatalog {
     /// which on a 24 GB machine means swapping and a sluggish Mac.
     static let qwen3_32B = LocalModelSpec(
         id: "qwen3-32b-q4km",
-        displayName: "Qwen3-32B (Q4_K_M) — borderline on 24 GB",
+        displayName: "Qwen3-32B — ⚠ HEAVY, 24 GB par Mac slow karega, mat lagao",
         fileName: "Qwen3-32B-Q4_K_M.gguf",
         downloadURLString: "https://huggingface.co/Qwen/Qwen3-32B-GGUF/resolve/main/Qwen3-32B-Q4_K_M.gguf",
         sizeGB: 19.8,

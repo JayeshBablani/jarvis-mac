@@ -70,7 +70,8 @@ struct JarvisApp: App {
 
         LoginItemHelper.apply(enabled: state.settings.startAtLogin)
         state.addLog(speaker: "SYSTEM", text: "Jarvis online. HUD ready, sir.")
-        HealthModule.refresh(state: state)
+        // v0.8.0: NO health scan on launch, no battery/storage
+        // report unless Jay explicitly asks (smooth + quiet).
         // Phase 3: periodic orphan-download sweep proposals (propose-only)
         // and autonomous Setup Centre module downloads in the background
         // (standing permission, checksum-verified; pause in Settings).

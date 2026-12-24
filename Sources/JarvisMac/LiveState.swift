@@ -461,14 +461,14 @@ final class LiveState: ObservableObject {
         battery = info
         markUpdated("battery")
 
-        if let percent = info.percent, percent <= 20, !info.isCharging {
+        if let percent = info.percent, percent < 10, !info.isCharging {
             if !lowBatteryAlerted {
                 lowBatteryAlerted = true
                 enqueueAlert(title: "Battery low",
                              body: "Sir, battery \(percent)% par hai. Charger laga dijiye.",
                              spoken: true, push: true)
             }
-        } else if (info.percent ?? 100) > 25 || info.isCharging {
+        } else if (info.percent ?? 100) >= 15 || info.isCharging {
             lowBatteryAlerted = false
         }
     }
@@ -478,15 +478,18 @@ final class LiveState: ObservableObject {
     private func refreshStorage() {
         storage = HealthModule.storage()
         markUpdated("storage")
-        if storage.totalGB > 0, storage.freeGB < 20 {
+        // v0.8.0: storage is NEVER announced unprompted (Jay: no
+        // battery/storage after every command). HUD card still shows
+        // it silently; spoken only when Jay explicitly asks.
+        if storage.totalGB > 0, storage.freeGB < 5 {
             if !lowStorageAlerted {
                 lowStorageAlerted = true
-                enqueueAlert(title: "Storage almost full",
-                             body: String(format: "Sir, sirf %.1f GB free hai. Render se pehle jagah banani padegi.",
+                enqueueAlert(title: "Storage critical",
+                             body: String(format: "Sir, sirf %.1f GB free hai — ye critical hai.",
                                           storage.freeGB),
                              spoken: true, push: true)
             }
-        } else if storage.freeGB >= 25 {
+        } else if storage.freeGB >= 10 {
             lowStorageAlerted = false
         }
     }

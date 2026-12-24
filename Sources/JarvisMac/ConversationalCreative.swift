@@ -58,6 +58,7 @@ enum CreativeSessionStage: String, Codable {
     case readyToGenerate
     case generating
     case reviewing      // script exists; iteration intents live here
+    case discussing     // v0.8.0 open idea discussion, context kept
 
     var label: String {
         switch self {
@@ -68,6 +69,7 @@ enum CreativeSessionStage: String, Codable {
         case .readyToGenerate: return "Generate ke liye ready"
         case .generating: return "Script ban raha hai"
         case .reviewing: return "Script ready — badlaav boliye"
+        case .discussing: return "Idea discussion chal rahi hai"
         }
     }
 }
@@ -87,6 +89,8 @@ struct CreativeSessionState: Codable {
     var lastSourceLabel: String = ""
     var savedScriptPath: String = ""
     var turnCount: Int = 0
+    var discussionLog: [String] = []
+    var decisionSummary: String = ""
 
     var format: CreativeFormat {
         CreativeFormat(rawValue: formatRaw) ?? .dostFamily
@@ -106,6 +110,8 @@ struct CreativeSessionState: Codable {
             return "Sab set hai, sir. “Script banao” boliye."
         case .reviewing:
             return "Script ready hai. “Aur funny karo”, “hook badlo”, “gaali badhao”, “caption banao” — jo bolenge, wahi badlunga."
+        case .discussing:
+            return "Bolte rahiye, sir — main har point note kar raha hoon. \"Decision summary banao\" ya \"script banao\" jab ready ho."
         case .idle, .generating:
             return ""
         }
@@ -237,6 +243,17 @@ final class ConversationalCreativeEngine: ObservableObject {
         guard !raw.isEmpty else { return nil }
 
         // Session start (works from idle, and restarts cleanly).
+        let discussCues = ["idea discuss", "discuss karte hain",
+                           "discuss karein", "script idea hai",
+                           "idea hai mera", "ek idea hai",
+                           "discussion karte", "baat karte hain idea"]
+        if discussCues.contains(where: { cmd.contains($0) }) {
+            state = CreativeSessionState()
+            state.stage = .discussing
+            state.discussionLog = ["Jay: " + raw]
+            state.turnCount = 1
+            return reply("Bilkul, sir — discussion shuru. Aapka idea pura sun raha hoon, beech me nahi tokunga. Idea bataiye: situation kya hai, kaun phas raha hai, aur ending me kya twist socha hai? Ek-ek karke boliye, main sab note karke options aur pros-cons dunga.")
+        }
         let startCues = ["script banate hain", "script banate hai",
                          "nayi reel sochte", "naya skit", "skit likhte",
                          "creative session", "idea banate hain",
@@ -272,6 +289,10 @@ final class ConversationalCreativeEngine: ObservableObject {
         }
         if cmd.contains("dobara shuru") || cmd.contains("naya session") {
             return startSession()
+        }
+
+        if state.stage == .discussing {
+            return await handleDiscussion(raw: raw, cmd: cmd)
         }
 
         // Iteration / output intents win over stage answers, so Jay can
@@ -327,9 +348,79 @@ final class ConversationalCreativeEngine: ObservableObject {
             state.iterationNotes.append(raw)
             return await generate(note: "Jay ka note: \(raw)")
 
+        case .discussing:
+            return await handleDiscussion(raw: raw, cmd: cmd)
+
         case .idle, .generating:
             return reply(state.pendingQuestion)
         }
+    }
+
+    /// Open-ended discussion: context persists every turn, Jarvis
+    /// builds on Jay's points, offers options/pros-cons, and on
+    /// request saves a decision summary. Local LLM via Brain when
+    /// present; honest template guidance + Muse offer otherwise.
+    private func handleDiscussion(raw: String, cmd: String) async
+        -> ConversationalCreativeReply {
+        state.discussionLog.append("Jay: " + raw)
+        if state.premise.isEmpty, raw.count > 25 {
+            state.premise = raw
+        }
+        if cmd.contains("decision summary") || cmd.contains("summary banao")
+            || cmd.contains("final decide") || cmd.contains("decision lete") {
+            let summary = decisionSummaryText()
+            state.decisionSummary = summary
+            let saved = saveDiscussion(summary)
+            return reply(summary + (saved
+                ? "\nSave kar diya, sir. Ab \"script banao\" boliye toh isi decision par script bana dunga."
+                : "\nAb \"script banao\" boliye toh isi par script bana dunga."))
+        }
+        if cmd.contains("script banao") || cmd.contains("script bana do") {
+            state.stage = .askingIngredients
+            return reply("Discussion ko script me badalte hain, sir. Premise: \(state.premise) \(state.pendingQuestion)")
+        }
+        if cmd.contains("Muse ko bhejo") || cmd.contains("Muse se") {
+            let pack = "Jay ke saath creative discussion:\n"
+                + state.discussionLog.joined(separator: "\n")
+                + "\n\nIsi context par best script direction do: hook, beats, twist, ending."
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(pack, forType: .string)
+            return reply("Discussion ka pura context clipboard par copy kar diya, sir — Muse me paste karke Enter dabaiye. Discussion yahin chalti rahegi.")
+        }
+        // Brain/local LLM with full discussion context.
+        let context = state.discussionLog.suffix(12).joined(separator: "\n")
+        let answer = await BrainEngine.shared.ask(
+            "Tum Jay ke creative partner ho. Hinglish me jawab do, chhota aur sharp. Discussion ab tak:\n"
+            + context
+            + "\nJay ka latest point upar hai. Us par build karo: ek strong suggestion, ek risk, aur ek sawal jo decision aage badhaye. Script mat likho abhi.")
+        state.discussionLog.append("Jarvis: " + answer.text)
+        return reply(answer.text)
+    }
+
+    private func decisionSummaryText() -> String {
+        let points = state.discussionLog
+            .filter { $0.hasPrefix("Jay:") }
+            .map { "- " + String($0.dropFirst(4)) }
+            .joined(separator: "\n")
+        return "Decision summary, sir:\nPremise: \(state.premise)\nJay ke points:\n\(points)\nDirection: hook pehle 3 second me, phasna rotate, mirror callback ending. Agla step: script draft."
+    }
+
+    private func saveDiscussion(_ summary: String) -> Bool {
+        let docs = FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask).first
+        guard let docs else { return false }
+        let folder = docs.appendingPathComponent("Jarvis Scripts",
+                                                 isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let url = folder.appendingPathComponent(
+            "discussion-\(stamp).md")
+        let body = summary + "\n\nFull discussion:\n"
+            + state.discussionLog.joined(separator: "\n")
+        return (try? body.write(to: url, atomically: true,
+                                encoding: .utf8)) != nil
     }
 
     private func reply(_ text: String,

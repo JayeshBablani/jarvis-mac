@@ -10,7 +10,7 @@
 #
 # Copyright (c) 2026 Jayesh Bablani. All rights reserved.
 # Proprietary — personal use only. See LICENSE.
-# Bundle ID: com.jayeshbablani.jarvis · Version: 0.7.4 (Resources/Info.plist)
+# Bundle ID: com.jayeshbablani.jarvis · Version: 0.8.0 (Resources/Info.plist)
 #
 # Free: self-signed "Jayesh Bablani" certificate via ./sign.sh (one-time
 # setup in docs/SIGNING.md), ad-hoc fallback loudly reported if the
@@ -143,7 +143,7 @@ cat > "$STAGING/README-FIRST.txt" <<'EOF'
 Jarvis — pehle ye padho (read this first)
 ==========================================
 
-Jarvis for Mac 0.7.4
+Jarvis for Mac 0.8.0
 Created by Jayesh Bablani.
 (c) 2026 Jayesh Bablani. All rights reserved.
 Bundle ID: com.jayeshbablani.jarvis

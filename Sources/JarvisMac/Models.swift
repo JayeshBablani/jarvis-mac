@@ -152,7 +152,8 @@ struct JarvisSettings: Codable {
     var localeID: String = "en-IN"          // en-IN, en-GB, hi-IN
     var theme: ThemeMode = .jarvis
     var voiceProfile: VoiceProfile = .jarvis
-    var voiceIdentifier: String = ""        // empty = auto-pick best system voice
+    var voiceIdentifier: String = ""        // empty = auto-pick best English voice
+    var hindiVoiceIdentifier: String = ""   // empty = auto-pick best hi-IN voice
     var continuousListening: Bool = true
     var startAtLogin: Bool = true
     var confirmDangerous: Bool = true
@@ -177,6 +178,7 @@ struct JarvisSettings: Codable {
 
     enum CodingKeys: String, CodingKey {
         case wakePhrase, localeID, theme, voiceProfile, voiceIdentifier
+        case hindiVoiceIdentifier
         case continuousListening, startAtLogin, confirmDangerous
         case simulatorURL, claudeURL, autoSendToClaude
         case screenshotFolder, trustedVoiceNames
@@ -197,6 +199,7 @@ struct JarvisSettings: Codable {
         theme = try c.decodeIfPresent(ThemeMode.self, forKey: .theme) ?? .jarvis
         voiceProfile = try c.decodeIfPresent(VoiceProfile.self, forKey: .voiceProfile) ?? .jarvis
         voiceIdentifier = try c.decodeIfPresent(String.self, forKey: .voiceIdentifier) ?? ""
+        hindiVoiceIdentifier = try c.decodeIfPresent(String.self, forKey: .hindiVoiceIdentifier) ?? ""
         continuousListening = try c.decodeIfPresent(Bool.self, forKey: .continuousListening) ?? true
         startAtLogin = try c.decodeIfPresent(Bool.self, forKey: .startAtLogin) ?? true
         confirmDangerous = try c.decodeIfPresent(Bool.self, forKey: .confirmDangerous) ?? true

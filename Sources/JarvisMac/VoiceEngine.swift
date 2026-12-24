@@ -323,6 +323,12 @@ final class VoiceEngine: NSObject, ObservableObject,
     @Published private(set) var isMuted: Bool = false
     @Published private(set) var continuousEnabled: Bool = true
     @Published private(set) var awaitingCommand: Bool = false
+    /// v0.8.0 conversation session: after "Jarvis", Jay keeps
+    /// talking across sentences with NO wake word each time, until
+    /// an end phrase ("that's it", "bas abhi ke liye itna hi",
+    /// "okay bas", "so jao"…). Outside a session, ambient speech
+    /// is ignored completely.
+    @Published private(set) var inConversation: Bool = false
     /// Live partial transcript (diagnostics always; HUD caption when addressed).
     @Published private(set) var partialTranscript: String = ""
     @Published private(set) var lastHeardTranscript: String = ""
@@ -563,6 +569,7 @@ final class VoiceEngine: NSObject, ObservableObject,
             desiredListening = false
             teardownRecognition(full: true)
             awaitingCommand = false
+            inConversation = false
             awaitingExpiryTask?.cancel()
             awaitingExpiryTask = nil
             setStatus(.idle)
@@ -590,7 +597,11 @@ final class VoiceEngine: NSObject, ObservableObject,
             state.addLog(speaker: "SYSTEM",
                          text: "Voice: muted — text-only replies, listening stays ON for \"unmute\".")
             if announce {
-                speak("Muted, sir. Sirf typed replies dunga — sunna chalu hai. Unmute boliye voice ke liye.")
+                // Bypass the mute gate for this one confirmation, or
+                // Jay never hears that mute actually engaged.
+                let line = "Muted, sir. Text only. Sunna chalu hai."
+                state.reply(line, announce: false)
+                enqueueUtterance(line, isAck: true, bypassMute: true)
             }
         } else {
             // Recover system output too: older builds muted the Mac's
@@ -600,7 +611,7 @@ final class VoiceEngine: NSObject, ObservableObject,
             state.addLog(speaker: "SYSTEM",
                          text: "Voice: unmuted — typed plus spoken replies.")
             if announce {
-                speak("Voice on, sir. Typed plus voice, dono chalega.")
+                speak("Unmuted, sir. Voice plus text, dono chalega.")
             }
         }
     }
@@ -683,6 +694,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         restartTask = nil
         teardownRecognition(full: true)
         awaitingCommand = false
+        inConversation = false
         awaitingExpiryTask?.cancel()
         awaitingExpiryTask = nil
         clearHeldFragment()
@@ -1015,31 +1027,46 @@ final class VoiceEngine: NSObject, ObservableObject,
         lastHeardTranscript = text
         onPartialTranscript?(text)
 
-        // While speaking: echo filter first, then barge-in.
+        // While speaking: INSTANT barge-in (Jay: "won't shut up
+        // until done" is unacceptable). Interrupt words are checked
+        // BEFORE the echo filter and match anywhere in the partial,
+        // so Jarvis stops mid-sentence, not at the end.
         if isSpeechActive {
-            if isEchoOfSpeech(text) {
-                sessionPollutedByEcho = true
+            let normalized = Self.normalize(text)
+            let padded = " " + normalized + " "
+            let mutePhrases = ["mute ho jao", "mute karo", "mute",
+                               "chup ho jao"]
+            if mutePhrases.contains(where: { padded.contains(" " + $0 + " ") })
+                && !isEchoOfSpeech(text) {
+                stopSpeaking()
+                setMuted(true, announce: true)
+                beginRecognition(reason: "barge-in mute — clean session")
                 return
             }
-            let normalized = Self.normalize(text)
-            let stopWords = ["stop", "ruko", "ruk jao", "chup", "bas",
-                             "stop jarvis", "jarvis stop", "jarvis ruko"]
-            if stopWords.contains(normalized) {
+            let stopPhrases = ["stop", "ruko", "ruk jao", "rukja",
+                               "chup", "bas karo", "band karo bolna",
+                               "sunna band", "wait", "ek minute ruko"]
+            if stopPhrases.contains(where: { padded.contains(" " + $0 + " ") })
+                && !isEchoOfSpeech(text) {
                 stopSpeaking()
                 beginAwaitingWindow()
                 setStatus(.hearing)
                 beginRecognition(reason: "barge-in stop — clean session")
                 return
             }
-            if Self.detectWake(in: text, extraWakePhrase: state.settings.wakePhrase) != nil {
-                // Wake word over a reply: interrupt, then handle normally below.
+            if isEchoOfSpeech(text) {
+                sessionPollutedByEcho = true
+                return
+            }
+            // Jay starts speaking a command over the reply: stop
+            // immediately and treat his words as the command.
+            let wordCount = normalized.split(separator: " ").count
+            if Self.detectWake(in: text, extraWakePhrase: state.settings.wakePhrase) != nil
+                || isSpeakingAck
+                || ((inConversation || awaitingCommand) && wordCount >= 2) {
                 stopSpeaking()
-            } else if isSpeakingAck && awaitingCommand {
-                // Talking over "Yes, sir?" — that's the command. Interrupt
-                // the ack and treat this as the command (handled below).
-                stopSpeaking()
+                if !inConversation { beginAwaitingWindow() }
             } else {
-                // Ambient speech during a long reply: ignore, clean up after.
                 sessionPollutedByEcho = true
                 return
             }
@@ -1238,6 +1265,11 @@ final class VoiceEngine: NSObject, ObservableObject,
         let merged = mergedWithHeldFragment(command)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !merged.isEmpty else { return }
+        if Self.isEndPhrase(merged) {
+            clearHeldFragment()
+            route(command: merged)
+            return
+        }
         if Self.isFragment(merged) {
             heldFragment = merged
             heldFragmentAt = Date()
@@ -1350,8 +1382,41 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// precise expiry, instead of relying on the 2s watchdog tick.
     private func beginAwaitingWindow() {
         awaitingCommand = true
+        inConversation = true
         awaitingSince = Date()
-        scheduleAwaitingExpiry(after: Self.commandWindowSeconds)
+        // Session stays open until Jay's end phrase. Only a long
+        // idle safety (15 min, no speech at all) drops back to
+        // wake-only, so a forgotten session cannot listen forever.
+        scheduleAwaitingExpiry(after: 900)
+    }
+
+    /// Ends the conversation session: back to WAITING FOR JARVIS.
+    func endConversation(announce: Bool = true) {
+        inConversation = false
+        awaitingCommand = false
+        awaitingSince = nil
+        awaitingExpiryTask?.cancel()
+        awaitingExpiryTask = nil
+        clearHeldFragment()
+        if desiredListening { setStatus(.listening) }
+        state.addLog(speaker: "SYSTEM",
+                     text: "Voice: conversation ended — waiting for \"Jarvis\" again. Ambient speech ignored.")
+        if announce {
+            speak("Theek hai, sir. Jab zaroorat ho, Jarvis boliye.")
+        }
+    }
+
+    /// End phrases (Hinglish + English), matched on the whole
+    /// normalised utterance or as its tail.
+    static func isEndPhrase(_ text: String) -> Bool {
+        let n = normalize(text)
+        let phrases = ["thats it", "that is it", "bas abhi ke liye itna hi",
+                       "abhi ke liye itna hi", "okay bas", "ok bas",
+                       "bas itna hi", "itna hi", "so jao", "chup karo",
+                       "end", "conversation end", "baat khatam",
+                       "khatam karo", "done jarvis", "thank you jarvis",
+                       "thanks jarvis", "shukriya jarvis"]
+        return phrases.contains { n == $0 || n.hasSuffix(" " + $0) }
     }
 
     private func scheduleAwaitingExpiry(after seconds: Double) {
@@ -1369,6 +1434,7 @@ final class VoiceEngine: NSObject, ObservableObject,
                 return
             }
             self.awaitingCommand = false
+            self.inConversation = false
             self.awaitingSince = nil
             self.awaitingExpiryTask = nil
             if self.continuousEnabled, self.desiredListening {
@@ -1402,9 +1468,14 @@ final class VoiceEngine: NSObject, ObservableObject,
             }
             return
         }
-        awaitingCommand = false
-        awaitingExpiryTask?.cancel()
-        awaitingExpiryTask = nil
+        if Self.isEndPhrase(trimmed) {
+            state.transcript = trimmed
+            endConversation()
+            if desiredListening {
+                beginRecognition(reason: "conversation ended — wake-only")
+            }
+            return
+        }
         // A fresh command means the next reply always speaks, even if
         // its text matches the previous reply (dedupe never silences
         // the first/only reply to a command).
@@ -1750,7 +1821,24 @@ final class VoiceEngine: NSObject, ObservableObject,
                                   ackInterruptible: Bool = true,
                                   retried: Bool = false,
                                   useSystemDefaultVoice: Bool = false,
-                                  bypassMute: Bool = false) {
+                                  bypassMute: Bool = false,
+                                  chunked: Bool = false) {
+        // v0.8.0 clarity: speak sentence by sentence with pauses,
+        // never one merged rush. Strict queue = no overlap ever.
+        if !chunked {
+            let sentences = Self.speechSentences(text)
+            if sentences.count > 1 {
+                for sentence in sentences {
+                    enqueueUtterance(sentence, isAck: isAck,
+                                     ackInterruptible: ackInterruptible,
+                                     retried: retried,
+                                     useSystemDefaultVoice: useSystemDefaultVoice,
+                                     bypassMute: bypassMute, chunked: true)
+                }
+                return
+            }
+        }
+        let text = Self.normaliseForSpeech(text)
         // Central mute gate: no TTS path (ack, reply, streaming chunk)
         // can speak while muted, except the explicit audible self-test.
         guard !isMuted || bypassMute else {
@@ -1780,23 +1868,24 @@ final class VoiceEngine: NSObject, ObservableObject,
         // nil voice = system default voice, which always exists; used
         // for stuck-queue recovery so a missing Daniel can never
         // silence Jarvis.
-        utterance.voice = useSystemDefaultVoice ? nil : pickVoice()
+        utterance.voice = useSystemDefaultVoice ? nil : pickVoice(for: text)
         if useSystemDefaultVoice {
             utterance.rate = AVSpeechUtteranceDefaultSpeechRate
             utterance.pitchMultiplier = 1.0
         } else {
             switch state.settings.voiceProfile {
             case .jarvis:
-                utterance.rate = 0.46
-                utterance.pitchMultiplier = 0.92
+                // Slower + natural pitch = clear, not merged.
+                utterance.rate = Self.isHinglishText(text) ? 0.48 : 0.50
+                utterance.pitchMultiplier = 0.95
             case .ultron:
-                utterance.rate = 0.42
-                utterance.pitchMultiplier = 0.55
+                utterance.rate = 0.46
+                utterance.pitchMultiplier = 0.60
             }
         }
         utterance.volume = 1.0
         utterance.preUtteranceDelay = 0
-        utterance.postUtteranceDelay = 0.04
+        utterance.postUtteranceDelay = 0.12
         isSpeakingAck = isAck
         self.ackInterruptible = ackInterruptible
         speakingText = streamingActive && !streamingBuffer.isEmpty
@@ -1903,16 +1992,17 @@ final class VoiceEngine: NSObject, ObservableObject,
 
     private func startSayProcess(text: String,
                                  retriedWithoutDaniel: Bool) {
-        let danielAvailable = AVSpeechSynthesisVoice.speechVoices()
-            .contains { $0.name.lowercased().contains("daniel") }
-        let useDaniel = danielAvailable && !retriedWithoutDaniel
+        let matchedVoice = pickVoice(for: text)
+        let useDaniel = matchedVoice != nil && !retriedWithoutDaniel
         sayUsedDanielVoice = useDaniel
         sayRetriedWithoutDaniel = retriedWithoutDaniel
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/say")
         var arguments: [String] = []
-        if useDaniel { arguments += ["-v", "Daniel"] }
-        arguments += ["-r", "175", text]
+        if useDaniel, let matchedVoice {
+            arguments += ["-v", matchedVoice.name]
+        }
+        arguments += ["-r", "175", Self.normaliseForSpeech(text)]
         process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -1998,6 +2088,132 @@ final class VoiceEngine: NSObject, ObservableObject,
         // A stuck silent pre-warm must never block real replies:
         // the 1s watchdog moves anything queued behind it to say.
         scheduleDidStartWatchdog()
+    }
+
+    // MARK: - v0.8.0 voice clarity (language-matched TTS)
+
+    /// Hinglish/Hindi detection: Devanagari, or common Hinglish
+    /// function words. Such text must NEVER be read by an English
+    /// voice (that was Jay's "ghatiya Hindi, samajh nahi aati").
+    static func isHinglishText(_ text: String) -> Bool {
+        if text.unicodeScalars.contains(where: { (0x0900...0x097F).contains($0.value) }) {
+            return true
+        }
+        let markers: Set<String> = ["hai", "hain", "karo", "kar", "raha",
+            "rahi", "nahi", "kya", "sirf", "abhi", "theek", "thik",
+            "boliye", "batao", "kitna", "kitni", "chalu", "band",
+            "kholo", "chalega", "dunga", "dungi", "mera", "meri",
+            "aap", "tum", "yeh", "ye", "woh", "wo", "bhi", "toh",
+            "mat", "phir", "baad", "pehle", "sab", "kuch", "kaise",
+            "kyun", "kyu", "jab", "zaroorat", "sunna", "bolna"]
+        let words = Set(normalize(text).split(separator: " ").map(String.init))
+        return words.intersection(markers).count >= 2
+            || (words.contains("sir") && words.intersection(markers).count >= 1)
+    }
+
+    /// Best installed voice FOR THIS TEXT's language: hi-IN for
+    /// Hinglish/Hindi, Daniel en-GB for English. Settings picks win.
+    func pickVoice(for text: String) -> AVSpeechSynthesisVoice? {
+        guard Self.isHinglishText(text) else { return pickVoice() }
+        let identifier = state.settings.hindiVoiceIdentifier
+            .trimmingCharacters(in: .whitespaces)
+        if !identifier.isEmpty,
+           let chosen = AVSpeechSynthesisVoice(identifier: identifier) {
+            return chosen
+        }
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.lowercased().hasPrefix("hi") }
+        func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
+            var score = 0
+            if voice.quality == .default { score += 4 }
+            if voice.quality == .enhanced { score += 2 }
+            if voice.name.lowercased().contains("lekha") { score += 2 }
+            return score
+        }
+        if let best = voices.sorted(by: { rank($0) > rank($1) }).first {
+            selectedVoiceName = "\(best.name) (\(best.language))"
+            return best
+        }
+        // No Hindi voice installed: en-IN reads Hinglish far better
+        // than en-GB. Settings explains how to download Lekha.
+        return AVSpeechSynthesisVoice(language: "hi-IN") ?? pickVoice()
+    }
+
+    /// Sentence chunks for paced speech (keeps punctuation).
+    static func speechSentences(_ text: String) -> [String] {
+        var out: [String] = []
+        var current = ""
+        for character in text {
+            current.append(character)
+            if ".!?।".contains(character) {
+                let trimmed = current.trimmingCharacters(in: .whitespaces)
+                if trimmed.count > 1 { out.append(trimmed) }
+                current = ""
+            }
+        }
+        let tail = current.trimmingCharacters(in: .whitespaces)
+        if tail.count > 1 { out.append(tail) }
+        return out.isEmpty ? [text] : out
+    }
+
+    /// Speech normalisation: strip markdown/symbols, expand units,
+    /// and transliterate common Hinglish words to Devanagari so the
+    /// Hindi voice pronounces them correctly instead of spelling.
+    static func normaliseForSpeech(_ text: String) -> String {
+        var result = text
+        for symbol in ["**", "*", "#", "`", "•", "—", "–", "→", "🔵", "🌙"] {
+            result = result.replacingOccurrences(of: symbol, with: " ")
+        }
+        result = result.replacingOccurrences(of: " GB", with: " gigabyte")
+        result = result.replacingOccurrences(of: " MB", with: " megabyte")
+        result = result.replacingOccurrences(of: "%", with: " percent")
+        guard isHinglishText(result) else { return result }
+        let words: [String: String] = [
+            "hai": "है", "hain": "हैं", "karo": "करो", "kar": "कर",
+            "raha": "रहा", "rahi": "रही", "nahi": "नहीं", "kya": "क्या",
+            "sirf": "सिर्फ़", "abhi": "अभी", "theek": "ठीक", "thik": "ठीक",
+            "boliye": "बोलिए", "batao": "बताओ", "kitna": "कितना",
+            "kitni": "कितनी", "chalu": "चालू", "band": "बंद",
+            "kholo": "खोलो", "chalega": "चलेगा", "dunga": "दूंगा",
+            "mera": "मेरा", "meri": "मेरी", "aap": "आप", "tum": "तुम",
+            "yeh": "यह", "ye": "ये", "woh": "वह", "bhi": "भी",
+            "toh": "तो", "mat": "मत", "phir": "फिर", "baad": "बाद",
+            "pehle": "पहले", "sab": "सब", "kuch": "कुछ", "kaise": "कैसे",
+            "kyun": "क्यों", "kyu": "क्यों", "jab": "जब",
+            "zaroorat": "ज़रूरत", "sunna": "सुनना", "bolna": "बोलना",
+            "ho": "हो", "gaya": "गया", "gayi": "गयी", "diya": "दिया",
+            "liya": "लिया", "wala": "वाला", "wali": "वाली",
+            "mein": "में", "me": "में", "par": "पर", "se": "से",
+            "ko": "को", "ka": "का", "ki": "की", "ke": "के",
+            "aur": "और", "ya": "या", "lekin": "लेकिन",
+            "chaliye": "चलिए", "shukriya": "शुक्रिया",
+            "samajh": "समझ", "aaya": "आया", "aayi": "आयी",
+            "bataiye": "बताइए", "dijiye": "दीजिए", "kijiye": "कीजिए",
+            "rahega": "रहेगा", "rahegi": "रहेगी", "hoga": "होगा",
+            "hogi": "होगी", "chahta": "चाहता", "chahiye": "चाहिए",
+            "sunao": "सुनाओ", "dikhao": "दिखाओ", "likho": "लिखो",
+            "banao": "बनाओ", "dekho": "देखो", "suno": "सुनो",
+        ]
+        return result.split(whereSeparator: { $0.isWhitespace })
+            .map { token -> String in
+                let raw = String(token)
+                let core = raw.trimmingCharacters(
+                    in: CharacterSet(charactersIn: " ,.:;!?\"'()"))
+                if let hindi = words[core.lowercased()] {
+                    return raw.replacingOccurrences(of: core, with: hindi)
+                }
+                return raw
+            }
+            .joined(separator: " ")
+    }
+
+    /// Settings test buttons: hear the exact voice Jarvis will use.
+    func testVoice(hindi: Bool) {
+        let line = hindi
+            ? "Sir, ye Hindi voice hai. Ab main saaf aur dheere bolunga."
+            : "Sir, this is my English voice. Clear and steady."
+        state.reply(line, announce: false)
+        enqueueUtterance(line, isAck: true, bypassMute: true)
     }
 
     /// System voices only (no cloning). Guaranteed fallback chain:
@@ -2423,16 +2639,17 @@ final class VoiceEngine: NSObject, ObservableObject,
             beginRecognition(reason: "session refresh before 60s task limit")
         }
         // Awaiting-command / follow-up window expiry.
-        if awaitingCommand, latestPartial.isEmpty, !isSpeechActive,
+        if awaitingCommand, !inConversation, latestPartial.isEmpty,
+           !isSpeechActive,
            state.pendingConfirmation == nil, heldFragment == nil,
            let since = awaitingSince,
            Date().timeIntervalSince(since) > Self.commandWindowSeconds {
             awaitingCommand = false
+            inConversation = false
             awaitingSince = nil
             if continuousEnabled, desiredListening {
                 setStatus(.listening)
             } else if desiredListening {
-                // Push-to-talk follow-up window over: stop, HUD may close.
                 stopListening()
             }
         }

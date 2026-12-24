@@ -328,10 +328,13 @@ struct HUDView: View {
             Button {
                 voice.toggleMute()
             } label: {
-                Image(systemName: voice.isMuted ? "mic.slash.fill" : "mic.fill")
+                Label(voice.isMuted ? "MUTED" : "Mute",
+                      systemImage: voice.isMuted
+                        ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(hudFont(13, weight: .bold, design: .monospaced))
                     .foregroundStyle(voice.isMuted
                                      ? Color(red: 1.0, green: 0.3, blue: 0.22)
-                                     : .white.opacity(0.55))
+                                     : .white.opacity(0.85))
             }
             .help(voice.isMuted
                   ? "Muted hai — unmute: Cmd+Option+M"
@@ -362,7 +365,9 @@ struct HUDView: View {
                 .fill(stateColor)
                 .frame(width: 8, height: 8)
                 .shadow(color: stateColor, radius: 4)
-            Text(state.assistantState.label)
+            Text(voice.isMuted ? "MUTED — TEXT ONLY"
+                 : voice.inConversation ? "IN CONVERSATION"
+                 : "WAITING FOR JARVIS")
                 .font(hudFont(12.5, weight: .semibold, design: .monospaced))
                 .tracking(1.5)
                 .foregroundStyle(stateColor)
@@ -405,6 +410,8 @@ struct HUDView: View {
     }
 
     private var stateColor: Color {
+        if voice.isMuted { return Color(red: 1.0, green: 0.3, blue: 0.22) }
+        if voice.inConversation { return Color(red: 0.2, green: 1.0, blue: 0.55) }
         switch state.assistantState {
         case .confirming: return Color(red: 1.0, green: 0.62, blue: 0.05)
         default: return theme.primary
@@ -1243,12 +1250,29 @@ struct HUDView: View {
             // Sidebar: the old top tabs, now tucked inside the drawer.
             // Scrollable so the larger rows never clip at small heights.
             ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("STUDIOS")
-                    .font(hudFont(13, weight: .bold, design: .monospaced))
-                    .tracking(2.5)
-                    .foregroundStyle(theme.primary)
-                    .padding(.bottom, 8)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().stroke(theme.primary.opacity(0.7), lineWidth: 2)
+                            .frame(width: 34, height: 34)
+                        Circle().stroke(theme.secondary.opacity(0.8), lineWidth: 1.5)
+                            .frame(width: 22, height: 22)
+                        Circle().fill(theme.primary)
+                            .frame(width: 8, height: 8)
+                            .shadow(color: theme.primary, radius: 6)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("STUDIOS")
+                            .font(hudFont(16, weight: .bold, design: .monospaced))
+                            .tracking(3)
+                            .foregroundStyle(.white)
+                        Text("JARVIS // COMMAND DECK")
+                            .font(hudFont(10.5, weight: .medium, design: .monospaced))
+                            .tracking(1.5)
+                            .foregroundStyle(theme.primary.opacity(0.8))
+                    }
+                }
+                .padding(.bottom, 6)
 
                 ForEach(HUDMode.allCases.filter { $0 != .command }, id: \.self) { mode in
                     Button {
@@ -1259,11 +1283,25 @@ struct HUDView: View {
                             selectedStudio = mode
                         }
                     } label: {
-                        HStack(spacing: 9) {
-                            Image(systemName: mode.icon)
-                                .frame(width: 18)
-                            Text(studioLabel(mode))
-                                .font(hudFont(14, weight: .semibold, design: .rounded))
+                        HStack(spacing: 11) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 9)
+                                    .fill(selectedStudio == mode
+                                          ? theme.primary.opacity(0.28)
+                                          : theme.primary.opacity(0.10))
+                                    .frame(width: 36, height: 36)
+                                Image(systemName: mode.icon)
+                                    .font(hudFont(15, weight: .semibold))
+                                    .foregroundStyle(theme.primary)
+                            }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(studioLabel(mode))
+                                    .font(hudFont(14.5, weight: .semibold, design: .rounded))
+                                Text(studioSubtitle(mode))
+                                    .font(hudFont(11, design: .monospaced))
+                                    .foregroundStyle(.white.opacity(0.45))
+                                    .lineLimit(1)
+                            }
                             Spacer()
                             if mode == .learning {
                                 let waiting = learning.proposals.filter { !$0.approved }.count
@@ -1276,15 +1314,31 @@ struct HUDView: View {
                                 }
                             }
                         }
-                        .foregroundStyle(selectedStudio == mode ? .white : .white.opacity(0.65))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 11)
+                        .foregroundStyle(selectedStudio == mode ? .white : .white.opacity(0.75))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selectedStudio == mode
-                                      ? theme.primary.opacity(0.18) : .clear)
+                            RoundedRectangle(cornerRadius: 14)
+                                .fill(LinearGradient(
+                                    colors: selectedStudio == mode
+                                        ? [theme.primary.opacity(0.30),
+                                           theme.secondary.opacity(0.14)]
+                                        : [Color.white.opacity(0.05),
+                                           Color.white.opacity(0.02)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing))
                         )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(selectedStudio == mode
+                                        ? theme.primary.opacity(0.75)
+                                        : Color.white.opacity(0.10),
+                                        lineWidth: selectedStudio == mode ? 1.4 : 1)
+                        )
+                        .shadow(color: selectedStudio == mode
+                                ? theme.primary.opacity(0.35) : .clear,
+                                radius: 8)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1325,8 +1379,10 @@ struct HUDView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: 252)
-            .background(theme.background.opacity(0.9))
+            .frame(width: 292)
+            .background(LinearGradient(
+                colors: [theme.background, theme.background.opacity(0.82), .black],
+                startPoint: .top, endPoint: .bottom))
 
             Divider().overlay(theme.primary.opacity(0.3))
 
@@ -1337,6 +1393,21 @@ struct HUDView: View {
         }
         .preferredColorScheme(.dark)
         .background(theme.background)
+    }
+
+    private func studioSubtitle(_ mode: HUDMode) -> String {
+        switch mode {
+        case .command: return "voice home"
+        case .learning: return "memory + patterns"
+        case .editStudio: return "reference → editor app"
+        case .photoStudio: return "grade + covers"
+        case .assetScout: return "licensed SFX/music"
+        case .brain: return "local + live knowledge"
+        case .creativeStudio: return "discuss · script · decide"
+        case .workflow: return "calendar + shoot day"
+        case .youtubeLearning: return "link se seekho"
+        case .setup: return "DOWNLOADS — alag window"
+        }
     }
 
     private func studioLabel(_ mode: HUDMode) -> String {

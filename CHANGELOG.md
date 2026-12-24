@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 (build 20) — Jay live-feedback fixes (2026-12-24)
+- VOICE CLARITY: language-matched TTS — Hinglish/Hindi replies use hi-IN voice (Lekha), English uses Daniel en-GB; common Hinglish transliterated to Devanagari for correct pronunciation; sentence-by-sentence with punctuation pauses, NORMAL speed, strict queue (never overlaps). Settings: Hindi + English voice pickers, test buttons, better-voice download guide. say fallback uses matching voice.
+- INSTANT BARGE-IN: while speaking, "ruko/stop/chup/wait" or Jay starting a command stops TTS mid-sentence immediately, then listens. "Mute ho jao" mid-speech = stop + mute.
+- WAKE-GATED SESSION: ambient speech ignored until "Jarvis"; then IN CONVERSATION across sentences with no wake word each time, until end phrase ("that's it", "bas abhi ke liye itna hi", "okay bas", "so jao", "chup karo"…). HUD pill: WAITING FOR JARVIS / IN CONVERSATION / MUTED.
+- NO SCAN SPAM: health/battery/storage only on explicit words; no launch scan; battery alert only <10% once, storage only critical <5GB.
+- MUTE CLARITY: labelled Mute/MUTED button, banner, spoken "Muted, sir — text only" / "Unmuted, sir" (mute confirmation now actually audible).
+- CREATIVE DISCUSSION: "idea discuss karte hain / script idea hai" starts open discussion with persistent context, options/pros-cons via local brain, "decision summary banao" saves summary to ~/Documents/Jarvis Scripts, Muse context pack, then "script banao".
+- STUDIOS PREMIUM: reactor-accent command-deck sidebar, gradient cards, subtitles; Downloads separated: Auto / Heavy manual-only / Guides.
+- BLUEUTIL TRUTH: upstream releases ship NO macOS binary (verified) — auto-download could never work. Now honest guide with copyable Homebrew + brew install blueutil steps. Never fakes installed.
+- QWEN 32B/14B: manual-only, NEVER auto-download; paused/removed/declined items never auto-restart across launches. App/laptop stay smooth.
+- Screen Recording: in-app explanation + deep link in Setup.
+- Upgrade preserves all data/downloads/settings (same bundle ID/signing, Application Support untouched).
+
 ## 0.7.5 + macOS CI (build 19)
 - Added GitHub Actions macOS CI (`.github/workflows/build.yml`): real Apple-silicon `macos-latest` runner compiles `swift build -c release` + assembles app (ad-hoc signing fallback) on every push/PR/manual run; app artifact on success, full build log artifact on failure. Jay's rule: online Mac compile-check first, then send build. See docs/CI_MAC_CHECK.md (public repo = free but code visible; private = included compute, macOS ~10x Linux rate, $0 spending limit recommended). Added `.gitignore` (build output + signing material blocked). No Swift code change; v0.7.5 fix intact.
 

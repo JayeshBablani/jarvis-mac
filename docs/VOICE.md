@@ -130,3 +130,11 @@ preparation, not proof of identity — which is why dangerous commands
 always need a spoken confirmation plus Touch ID / the system password
 prompt. See `docs/SECURITY.md` for the full model, limits (replay,
 similar voices, a cold), and the anti-replay plan.
+
+
+## v0.8.0 voice/session rules
+- Wake-gated: nothing acts until "Jarvis". Then conversation session stays open across sentences until an end phrase: "that's it", "bas abhi ke liye itna hi", "okay bas", "bas itna hi", "so jao", "chup karo", "baat khatam". 15-min idle safety only.
+- Barge-in instant: "ruko", "stop", "chup", "wait", or starting a command while Jarvis speaks stops TTS mid-sentence. "Mute ho jao" stops + mutes.
+- Language-matched voices at normal speed: Hinglish/Hindi -> hi-IN (Lekha), English -> Daniel en-GB. Sentence chunks with punctuation pauses, strict queue.
+- Better voices: System Settings -> Accessibility -> Spoken Content -> System Voice -> Manage Voices -> Hindi: Lekha (Enhanced); English (UK): Daniel (Enhanced). Pick/test in Jarvis Settings.
+- Mute: labelled button + banner + spoken confirmation; text-only only while muted; session-only.

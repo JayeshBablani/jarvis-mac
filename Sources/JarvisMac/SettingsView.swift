@@ -4,6 +4,7 @@
 // Bundle ID: com.jayeshbablani.jarvis
 
 import AppKit
+import AVFoundation
 import SwiftUI
 
 struct SettingsView: View {
@@ -99,15 +100,44 @@ struct SettingsView: View {
                 }
             }
 
+            // v0.8.0: language-matched voices. Hinglish/Hindi replies
+            // use the Hindi voice, English uses Daniel en-GB — never
+            // an English voice mangling Hindi.
+            Picker("Hindi / Hinglish voice",
+                   selection: binding(\.hindiVoiceIdentifier)) {
+                Text("Auto — best Hindi voice").tag("")
+                ForEach(Self.voices(languagePrefix: "hi"), id: \.identifier) { v in
+                    Text("\(v.name) (\(v.language))").tag(v.identifier)
+                }
+            }
+            Picker("English voice", selection: binding(\.voiceIdentifier)) {
+                Text("Auto — Daniel (en-GB)").tag("")
+                ForEach(Self.voices(languagePrefix: "en"), id: \.identifier) { v in
+                    Text("\(v.name) (\(v.language))").tag(v.identifier)
+                }
+            }
+            HStack(spacing: 10) {
+                Button("Test Hindi voice") { voice.testVoice(hindi: true) }
+                Button("Test English voice") { voice.testVoice(hindi: false) }
+            }
             VStack(alignment: .leading, spacing: 4) {
-                TextField("Voice identifier (optional)", text: binding(\.voiceIdentifier))
-                Text("Leave empty to auto-pick the best installed voice for the profile. "
-                     + "To force a specific voice, paste its AVSpeechSynthesisVoice identifier "
-                     + "(download premium voices in System Settings → Accessibility → Spoken Content).")
+                Text("Better voice chahiye? System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi me Lekha (Enhanced) aur English (UK) me Daniel (Enhanced) download karo. Download ke baad yahan picker me dikhegi, Jarvis khud best wali chunege. Normal speed, saaf punctuation pauses ke saath bolega.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Button("Open Spoken Content settings") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
             }
         }
+    }
+
+    private static func voices(languagePrefix: String)
+        -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.lowercased().hasPrefix(languagePrefix) }
+            .sorted { $0.name < $1.name }
     }
 
     // MARK: Behaviour
@@ -411,7 +441,7 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section("About & signature") {
-            Text("Jarvis for Mac — Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.7.4")")
+            Text("Jarvis for Mac — Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.8.0")")
             Text("Bundle ID: \(Bundle.main.bundleIdentifier ?? "com.jayeshbablani.jarvis")")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Created by Jayesh Bablani. © 2026 Jayesh Bablani. All rights reserved.")
