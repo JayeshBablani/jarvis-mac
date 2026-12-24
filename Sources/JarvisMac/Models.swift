@@ -380,8 +380,12 @@ final class AppState: ObservableObject {
     func saveSettings() { SettingsStore.save(settings) }
 
     func addLog(speaker: String, text: String) {
-        log.append(LogEntry(speaker: speaker, text: text))
-        if log.count > 200 { log.removeFirst(log.count - 200) }
+        // v0.9.1: SYSTEM diagnostics go to the audit log ONLY,
+        // never the conversation UI (fragment/echo/fuzzy spam).
+        if speaker != "SYSTEM" {
+            log.append(LogEntry(speaker: speaker, text: text))
+            if log.count > 200 { log.removeFirst(log.count - 200) }
+        }
         AuditLog.append("\(speaker): \(text)")
     }
 

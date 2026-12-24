@@ -201,6 +201,14 @@ enum FuzzyFileFinder {
                                    "open", "edit"]).isEmpty {
             words = words.map { $0 == "fail" ? "file" : $0 }
         }
+        // v0.9.1: "cash" is "cache" mis-heard in Mac/storage
+        // context ("how much cash data in my laptop").
+        if tokenSet.contains("cash"),
+           !tokenSet.intersection(["data", "mac", "macbook", "laptop",
+                                   "storage", "space", "clear", "delete",
+                                   "kitna", "much", "size", "gb"]).isEmpty {
+            words = words.map { $0 == "cash" ? "cache" : $0 }
+        }
         return words.joined(separator: " ")
     }
 

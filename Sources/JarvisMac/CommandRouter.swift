@@ -1094,26 +1094,17 @@ final class CommandRouter {
             askBrain(original, hindi: hindi)
             return
         }
+        // v0.9.1: short, no scan/battery suggestion ever.
         let variants: [String]
-        if state.theme == .ultron {
+        if hindi {
             variants = [
-                "That meant nothing to me, sir. Say it another way — scan, battery, news, or help.",
-                "Unclear. Try: Mac scan karo, khabar sunao, or help.",
-                "I heard \"\(original)\" and it led nowhere. Rephrase, sir."
-            ]
-        } else if hindi {
-            variants = [
-                "Sir, \"\(original)\" samajh nahi aaya. Mac scan karu, battery batau, ya kuch aur?",
-                "Ek baar aur boliye, sir — scan, saaf, khabar, script, jo chahiye seedha bol dijiye.",
-                "Ye wala pakad nahi paya, sir. Chhota karke boliye, jaise: Mac scan karo.",
-                "Sir, guess nahi karunga. Kya karna hai — app kholu, mausam batau, ya help sunau?"
+                "Samjha nahi, sir. Ek baar aur boliye — jaise, Chrome kholo.",
+                "Sir, ye pakad nahi paya. Chhota karke boliye, jaise, khabar sunao."
             ]
         } else {
             variants = [
-                "Sir, I did not catch \"\(original)\". Shall I scan the Mac, check the battery, or something else?",
-                "Once more, sir — scan, clean, news, script: just say the word.",
-                "That one slipped past me, sir. Shorter helps: try \"scan my Mac\".",
-                "I will not guess, sir. Open an app, check the weather, or say help?"
+                "Did not catch that, sir. Once more — try, open Chrome.",
+                "Unclear, sir. Shorter helps — try, tell me the news."
             ]
         }
         var reply = variants[unknownVariantIndex % variants.count]
@@ -1267,7 +1258,15 @@ final class CommandRouter {
             return true
         }
         if cmd.contains("cache") {
-            startCacheClean(hindi: hindi)
+            // v0.9.1: a QUESTION about cache = size report ONLY.
+            // Deletion flow ONLY on explicit clear/delete words.
+            let clearWords = ["clear", "delete", "saaf", "hatao",
+                              "remove", "khali", "udao", "clean"]
+            if clearWords.contains(where: { cmd.contains($0) }) {
+                startCacheClean(hindi: hindi)
+            } else {
+                reportCacheSize(hindi: hindi)
+            }
             return true
         }
         if cmd.contains("largest") || cmd.contains("bade files") || cmd.contains("badi files")
@@ -1332,6 +1331,25 @@ final class CommandRouter {
     /// (alwaysConfirm, Trash-only, never permanent). Fuzzy "clean my
     /// MacBook / kachra saaf karo" lands here too — a clean request
     /// never deletes anything without this confirmation.
+    /// v0.9.1: cache size question — report only, never propose
+    /// deletion, never confirmation/Touch ID.
+    private func reportCacheSize(hindi: Bool) {
+        say(hindi ? "Cache size check kar raha hoon, sir."
+                  : "Checking cache size, sir.")
+        Task { [weak self] in
+            let items = await Task.detached(priority: .utility) {
+                HealthModule.cacheItems()
+            }.value
+            guard let self else { return }
+            let bytes = items.reduce(Int64(0)) { $0 + $1.sizeBytes }
+            let size = ByteCountFormatter.string(
+                fromByteCount: bytes, countStyle: .file)
+            self.say(hindi
+                ? "Sir, cache total \(size) hai, \(items.count) folders me."
+                : "Cache totals \(size) across \(items.count) folders, sir.")
+        }
+    }
+
     private func startCacheClean(hindi: Bool) {
         // HealthModule.clearCaches only scans and hands back the safe
         // list; nothing is deleted until Jay confirms here, and then

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1 — Echo-loop + cache-question fix (2026-12-24)
+- HARD ECHO GATE: while speaking and 900ms after, all mic input ignored except short explicit interrupt (ruko/chup/stop/mute). Echo detection vs everything spoken in last 20s (overlap >50% or shared 3-word sequence). Identical consecutive reply never re-spoken. Conversation can never self-trigger/loop.
+- PAUSED pill clears on new command; resume offer once total then snapshot forgotten.
+- CACHE vs CASH: cash->cache in Mac/storage context; cache-size question reports size ONLY (no deletion proposal, no confirmation/Touch ID); deletion only on explicit clear/delete.
+- Unknown command: short "samjha nahi, sir" + example; scan/battery suggestion removed permanently.
+- SYSTEM diagnostics audit-log only, hidden from conversation UI.
+- Stale fragments expire silently, never routed alone.
+
 ## 0.9.0 — Human voice + Training Mode (2026-12-24)
 - PAUSE/RESUME EXACT POINT: interrupt ("ruko/chup/stop", speaking over, mute) now PAUSES speech at the word boundary instead of destroying it. "continue / aage bolo / wahi se" resumes from the exact point — never restarts the sentence. New command while paused: Jarvis answers, then offers resume once. Mute pauses; unmute + continue resumes.
 - HUMAN PROSODY: sentence-type pitch/rate profiles (question up, excitement faster, warning slower/lower, trailing thought soft), key-word emphasis by utterance splitting (numbers/negations), ±2-3% jitter, punctuation pauses. Normal speed, clarity first. Instant ack kept; thinking filler ("ek second, sir…") only when processing >1.2s.

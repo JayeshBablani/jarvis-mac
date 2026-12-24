@@ -426,6 +426,11 @@ final class VoiceEngine: NSObject, ObservableObject,
     /// After answering a new command, offer resume once.
     private var offerResumeAfterReply = false
     private var resumeOfferMade = false
+    /// v0.9.1 hard echo gate: mic input ignored while speaking
+    /// and for 900ms after speech ends (except interrupt words).
+    private var echoGateUntil: Date?
+    /// Recently spoken texts for echo-overlap detection.
+    private var recentSpoken: [(text: String, at: Date)] = []
     private var lastSpokenReply = ""
     private var lastSpokenReplyAt: Date?
     private var commandRoutedSinceReply = true
@@ -1055,46 +1060,53 @@ final class VoiceEngine: NSObject, ObservableObject,
                 return
             }
         }
-        if isSpeechActive {
+        // v0.9.1 HARD ECHO GATE: while Jarvis speaks and for
+        // 900ms after, ALL mic input is ignored except a short
+        // explicit interrupt ("ruko/chup/stop/mute"). Jarvis can
+        // never hear itself, reply to itself, or loop.
+        let inEchoGate = isSpeechActive
+            || (echoGateUntil.map { Date() < $0 } ?? false)
+        if inEchoGate {
             let normalized = Self.normalize(text)
-            let padded = " " + normalized + " "
-            let mutePhrases = ["mute ho jao", "mute karo", "mute",
-                               "chup ho jao"]
-            if mutePhrases.contains(where: { padded.contains(" " + $0 + " ") })
-                && !isEchoOfSpeech(text) {
-                setMuted(true, announce: true)
-                beginRecognition(reason: "barge-in mute — clean session")
+            let words = normalized.split(separator: " ").map(String.init)
+            let interruptWords: Set<String> = ["ruko", "ruk", "chup",
+                                               "stop", "mute", "wait"]
+            let yesNo: Set<String> = ["haan", "han", "yes", "nahi",
+                                      "nahin", "no", "confirm", "cancel"]
+            let isShortInterrupt = words.count <= 3
+                && (!Set(words).intersection(interruptWords).isEmpty
+                    || (state.pendingConfirmation != nil
+                        && !Set(words).intersection(yesNo).isEmpty))
+                && !isEchoOfSpeech(text)
+            if isShortInterrupt {
+                if state.pendingConfirmation != nil,
+                   !Set(words).intersection(yesNo).isEmpty,
+                   Set(words).intersection(interruptWords).isEmpty {
+                    // Confirmation answer over the prompt: stop
+                    // speaking, route the answer normally.
+                    stopSpeaking()
+                    echoGateUntil = nil
+                    scheduleSilenceFinalise(after: 0.6)
+                    return
+                }
+                if words.contains("mute") {
+                    setMuted(true, announce: true)
+                } else if isSpeechActive {
+                    pauseSpeakingForInterrupt()
+                    beginAwaitingWindow()
+                    setStatus(.hearing)
+                }
+                silenceTask?.cancel()
+                silenceTask = nil
+                latestPartial = ""
+                partialTranscript = ""
+                beginRecognition(reason: "interrupt — clean session")
                 return
             }
-            let stopPhrases = ["stop", "ruko", "ruk jao", "rukja",
-                               "chup", "bas karo", "band karo bolna",
-                               "sunna band", "wait", "ek minute ruko"]
-            if stopPhrases.contains(where: { padded.contains(" " + $0 + " ") })
-                && !isEchoOfSpeech(text) {
-                pauseSpeakingForInterrupt()
-                beginAwaitingWindow()
-                setStatus(.hearing)
-                beginRecognition(reason: "barge-in stop — clean session")
-                return
-            }
-            if isEchoOfSpeech(text) {
-                sessionPollutedByEcho = true
-                return
-            }
-            // Jay starts speaking a command over the reply: stop
-            // immediately and treat his words as the command.
-            let wordCount = normalized.split(separator: " ").count
-            if Self.detectWake(in: text, extraWakePhrase: state.settings.wakePhrase) != nil
-                || isSpeakingAck
-                || ((inConversation || awaitingCommand) && wordCount >= 2) {
-                pauseSpeakingForInterrupt()
-                offerResumeAfterReply = true
-                resumeOfferMade = false
-                if !inConversation { beginAwaitingWindow() }
-            } else {
-                sessionPollutedByEcho = true
-                return
-            }
+            sessionPollutedByEcho = true
+            silenceTask?.cancel()
+            silenceTask = nil
+            return
         }
 
         if state.pendingConfirmation != nil {
@@ -1224,6 +1236,20 @@ final class VoiceEngine: NSObject, ObservableObject,
         }
         lastHeardTranscript = utterance
 
+        // v0.9.1: never route echo / speech-gate transcripts.
+        let confirmAnswer = state.pendingConfirmation != nil
+            && Self.normalize(utterance).split(separator: " ").count <= 3
+        if !confirmAnswer,
+           isSpeechActive || (echoGateUntil.map { Date() < $0 } ?? false)
+            || isEchoOfSpeech(utterance) {
+            sessionPollutedByEcho = false
+            state.transcript = ""
+            if desiredListening {
+                beginRecognition(reason: "echo discarded — clean session")
+            }
+            return
+        }
+
         if state.pendingConfirmation != nil {
             routeOrHold(command: commandCandidate(from: utterance))
             return
@@ -1348,9 +1374,11 @@ final class VoiceEngine: NSObject, ObservableObject,
             self.heldFragmentAt = nil
             self.fragmentHoldTask = nil
             guard self.desiredListening else { return }
+            // v0.9.1: stale fragments expire SILENTLY, never
+            // routed alone as a command.
             self.state.addLog(speaker: "SYSTEM",
-                              text: "Voice: fragment hold expired, routing alone: \"\(held)\"")
-            self.route(command: held)
+                              text: "Voice: fragment expired silently: \"\(held)\"")
+            if self.state.transcript == held { self.state.transcript = "" }
         }
     }
 
@@ -1506,6 +1534,24 @@ final class VoiceEngine: NSObject, ObservableObject,
         // the first/only reply to a command).
         commandRoutedSinceReply = true
         lastCommandAt = Date()
+        // v0.9.1: a fresh command clears any stuck paused state
+        // and the resume offer (offered once total, then forgotten).
+        if isSpeechPaused {
+            isSpeechPaused = false
+            pausedSentences = []
+            pausedSayProcess = false
+            offerResumeAfterReply = false
+            resumeOfferMade = true
+            if synthesizer.isPaused {
+                synthesizer.stopSpeaking(at: .immediate)
+            }
+            if let process = sayProcess, process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+                sayProcess = nil
+            }
+            speechQueue.removeAll()
+            sayQueue.removeAll()
+        }
         state.transcript = trimmed
         setStatus(.thinking)
         state.assistantState = .thinking
@@ -1703,14 +1749,49 @@ final class VoiceEngine: NSObject, ObservableObject,
     // MARK: - Echo filter (don't transcribe our own TTS)
 
     private func isEchoOfSpeech(_ text: String) -> Bool {
-        let spoken = Self.normalize(speakingText)
-        guard !spoken.isEmpty else { return false }
         let heard = Self.normalize(text)
         guard !heard.isEmpty else { return true }
-        if spoken == heard || spoken.contains(heard) { return true }
-        let spokenTokens = Set(spoken.split(separator: " ").map(String.init))
         let heardTokens = heard.split(separator: " ").map(String.init)
-        return !heardTokens.isEmpty && heardTokens.allSatisfy { spokenTokens.contains($0) }
+        // Compare against everything spoken in the last 20s,
+        // not just the current sentence.
+        let cutoff = Date().addingTimeInterval(-20)
+        var spokenTexts = recentSpoken.filter { $0.at > cutoff }.map(\.text)
+        if !speakingText.isEmpty { spokenTexts.append(speakingText) }
+        for spokenRaw in spokenTexts {
+            let spoken = Self.normalize(spokenRaw)
+            guard !spoken.isEmpty else { continue }
+            if spoken == heard || spoken.contains(heard)
+                || heard.contains(spoken) { return true }
+            let spokenTokens = spoken.split(separator: " ").map(String.init)
+            let spokenSet = Set(spokenTokens)
+            let overlap = heardTokens.filter { spokenSet.contains($0) }.count
+            if heardTokens.count >= 2,
+               Double(overlap) / Double(heardTokens.count) > 0.5 {
+                return true
+            }
+            // Any shared 3-word sequence = echo.
+            if heardTokens.count >= 3, spokenTokens.count >= 3 {
+                let spokenTriples = Set((0...(spokenTokens.count - 3)).map {
+                    spokenTokens[$0...($0 + 2)].joined(separator: " ")
+                })
+                for i in 0...(heardTokens.count - 3) {
+                    if spokenTriples.contains(
+                        heardTokens[i...(i + 2)].joined(separator: " ")) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private func recordSpoken(_ text: String) {
+        recentSpoken.append((text: text, at: Date()))
+        let cutoff = Date().addingTimeInterval(-30)
+        recentSpoken.removeAll { $0.at < cutoff }
+        if recentSpoken.count > 12 {
+            recentSpoken.removeFirst(recentSpoken.count - 12)
+        }
     }
 
     private func stripEchoPrefix(_ candidate: String) -> String {
@@ -1751,15 +1832,13 @@ final class VoiceEngine: NSObject, ObservableObject,
                                result: "Not spoken — explicit mute is ON this session. Bolo \"unmute\" ya Cmd+Option+M.")
             return
         }
-        if trimmed == lastSpokenReply, !commandRoutedSinceReply,
-           let at = lastSpokenReplyAt,
-           Date().timeIntervalSince(at) < 6 {
+        // v0.9.1: identical consecutive reply is NEVER re-spoken.
+        if trimmed == lastSpokenReply, !lastSpokenReply.isEmpty {
             recordSpeakAttempt(text: trimmed, engine: "deduped",
-                               result: "Identical reply within 6s not re-spoken (typed above).")
-            state.addLog(speaker: "SYSTEM",
-                         text: "Voice: identical consecutive reply not re-spoken (typed above).")
+                               result: "Identical consecutive reply not re-spoken (typed above).")
             return
         }
+        recordSpoken(trimmed)
         flushPausedForNewReply()
         if interrupt, isSpeechActive, !isSpeechPaused {
             interruptCurrentSpeech()
@@ -1786,8 +1865,8 @@ final class VoiceEngine: NSObject, ObservableObject,
             let first = trimmed.split(separator: ".", maxSplits: 1).first.map(String.init) ?? trimmed
             spoken = first + ". Poori detail screen par hai, sir."
         }
-        if spoken == lastSpokenReply, !commandRoutedSinceReply,
-           let at = lastSpokenReplyAt, Date().timeIntervalSince(at) < 6 { return }
+        if spoken == lastSpokenReply, !lastSpokenReply.isEmpty { return }
+        recordSpoken(spoken)
         lastSpokenReply = spoken
         lastSpokenReplyAt = Date()
         commandRoutedSinceReply = false
@@ -2775,11 +2854,21 @@ final class VoiceEngine: NSObject, ObservableObject,
 
     private func speechEnded() {
         guard !isSpeechActive else { return }   // queued chunk next
+        // v0.9.1: 900ms echo gate after speech ends.
+        echoGateUntil = Date().addingTimeInterval(0.9)
         if offerResumeAfterReply, isSpeechPaused, !resumeOfferMade {
             resumeOfferMade = true
             offerResumeAfterReply = false
             speak("Sir, pehle wali baat wahi se continue karun? Bolo continue.")
             return
+        }
+        // Offer already made (or none): forget paused snapshot so
+        // the PAUSED pill can never stick forever.
+        if resumeOfferMade {
+            isSpeechPaused = false
+            pausedSentences = []
+            pausedSayProcess = false
+            offerResumeAfterReply = false
         }
         isSpeaking = false
         isSpeakingAck = false
