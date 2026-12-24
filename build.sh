@@ -62,7 +62,7 @@ cp "Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 # App icon (Info.plist CFBundleIconFile=AppIcon) + Ultron variant + menu-bar
 # template. Regenerate the .icns with iconutil on Mac if it is missing.
 if [ ! -f "Resources/AppIcon.icns" ] && [ -x "scripts/make-icon.sh" ]; then
-  ./scripts/make-icon.sh || echo "WARNING: icon generation failed; app will use the generic icon."
+  ./scripts/make-icon.sh || true; echo "WARNING: icon generation failed; app will use the generic icon."
 fi
 for icon in AppIcon.icns AppIconUltron.icns MenuBarIconTemplate.png \
             "MenuBarIconTemplate@1x.png" "MenuBarIconTemplate@3x.png"; do
@@ -76,10 +76,7 @@ chmod +x "$APP_DIR/Contents/MacOS/JarvisMac"
 
 echo "==> Signing as Jayesh Bablani (self-signed, free; ad-hoc fallback)..."
 if [ -x "./sign.sh" ]; then
-  ./sign.sh "$APP_DIR" || {
-    echo "WARNING: sign.sh failed; the app may still run via right-click > Open."
-    echo "         Diagnose with: ./sign.sh --check   (see docs/SIGNING.md)"
-  }
+  ./sign.sh "$APP_DIR" || echo "WARNING: sign.sh failed; app may still run via right-click > Open."
 else
   echo "WARNING: sign.sh missing/not executable — ad-hoc signing instead."
   echo "         This build will NOT carry Jay's signature."
@@ -89,7 +86,7 @@ else
   }
 fi
 
-for arg in "$@"; do
+for arg in ${@+"$@"}; do
   case "$arg" in
     --install)
       echo "==> Installing to /Applications/Jarvis.app ..."

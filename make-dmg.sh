@@ -25,7 +25,7 @@ cd "$(dirname "$0")"
 ROOT="$(pwd)"
 INSTALL=0
 SKIP_BUILD=0
-for arg in "$@"; do
+for arg in ${@+"$@"}; do
   case "$arg" in
     --install) INSTALL=1 ;;
     --skip-build) SKIP_BUILD=1 ;;
