@@ -16,7 +16,7 @@
 #   ./build.sh --zip      build and zip to build/Jarvis.zip
 #   ./build.sh --dmg      build and create build/Jarvis.dmg (installer)
 set -euo pipefail
-trap 'echo "::error::build.sh failed at line $LINENO: $BASH_COMMAND"' ERR
+trap 'rc=$?; if [ $rc -ne 0 ]; then echo "::error::build.sh exit $rc line $LINENO cmd $BASH_COMMAND"; fi' EXIT
 
 cd "$(dirname "$0")"
 
