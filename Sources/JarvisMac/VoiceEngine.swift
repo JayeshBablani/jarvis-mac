@@ -286,7 +286,7 @@ private final class AudioTapBox: @unchecked Sendable {
 /// the reply that follows) and is carried by every queued
 /// sentence/fragment, the pause snapshot, streaming chunks and
 /// the /usr/bin/say fallback. Nothing re-picks mid-reply.
-private struct SpeechVoicePlan {
+struct SpeechVoicePlan {
     var id: Int
     var voice: AVSpeechSynthesisVoice?
     /// Dominant language of the reply this plan was locked for.
