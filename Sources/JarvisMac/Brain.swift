@@ -2775,6 +2775,138 @@ final class BrainEngine: ObservableObject {
                                      answer: answer, question: question))
     }
 
+
+    // MARK: v0.9.7 literally-everything knowledge
+
+    /// Domains Jay named: AI progressions, space/astronomy, earth,
+    /// riots/news, business launches/inventions, medical/first aid.
+    /// Basic answer immediately; latest/advanced via self-search.
+    static func isKnowledgeDomain(_ raw: String) -> Bool {
+        let q = raw.lowercased()
+        let markers = ["ai me kya", "ai mein kya", "ai progression",
+            "ai progress", "artificial intelligence", "space me",
+            "space mein", "astronomy", "astronomical", "astrology",
+            "grah", "planet", "nasa", "isro", "rocket", "chand",
+            "moon mission", "earth par", "dharti", "riot", "danga",
+            "protest", "business launch", "naya business",
+            "invent", "invention", "startup", "symptom", "lakshan",
+            "bukhar", "fever", "dard", "pain", "cut lag", "kat gaya",
+            "knife", "chaku", "jal gaya", "burn", "first aid",
+            "doctor", "bimari", "beemar", "sardi", "khansi",
+            "headache", "sar dard", "pet dard", "ulti", "vomit",
+            "implement kiya", "implemented", "aur kya kar sakte",
+            "what else can we", "doable"]
+        return markers.contains { q.contains($0) }
+    }
+
+    func knowledgeAnswer(question: String, hindi: Bool) async -> BrainAnswer {
+        let q = question.lowercased()
+        // Implemented / roadmap: honest deterministic answer.
+        if q.contains("implement kiya") || q.contains("implemented")
+            || q.contains("aur kya kar sakte") || q.contains("what else can we")
+            || q.contains("doable") {
+            return BrainAnswer(text: hindi ? Self.roadmapHI : Self.roadmapEN,
+                               layer: .utility, confidence: 0.95)
+        }
+        // Medical / first aid: immediate safe guidance, no search delay.
+        if let medical = Self.medicalAnswer(q: q, hindi: hindi) {
+            return medical
+        }
+        // AI progression advisor: latest via search + integration advice.
+        if q.contains("ai") && (q.contains("progression") || q.contains("progress")
+            || q.contains("naya") || q.contains("new") || q.contains("useful")
+            || q.contains("integrate") || q.contains("beneficial")) {
+            var answer = await searchAnswer(
+                topic: "latest AI developments useful for creators",
+                question: question, hindi: hindi)
+            answer.text += hindi
+                ? "\n\nHamare liye matlab, sir: jo cheez voice quality, Hinglish samajh, video edit speed ya script quality badhaye wahi Jarvis me integrate karne layak hai. Naya model tabhi jab free ho, Mac par smooth chale, aur purana kaam tode nahi. Koi ek progression chuno to main integration plan bana dunga — fayda, risk aur test ke saath."
+                : "\n\nWhat it means for us, sir: only what improves voice quality, Hinglish understanding, edit speed or script quality is worth integrating into Jarvis. A new model only if it is free, runs smoothly on your Mac, and breaks nothing existing. Pick one progression and I will make an integration plan — benefit, risk and test included."
+            return answer
+        }
+        // Domain latest/basic: tailored search query, sources cited.
+        let topic: String
+        if q.contains("space") || q.contains("nasa") || q.contains("isro")
+            || q.contains("astronomy") || q.contains("grah") || q.contains("planet") {
+            topic = "space astronomy latest developments"
+        } else if q.contains("riot") || q.contains("danga") || q.contains("protest") {
+            topic = "riots protests latest news world India"
+        } else if q.contains("business") || q.contains("startup")
+            || q.contains("invent") {
+            topic = "business launches inventions latest news"
+        } else if q.contains("earth") || q.contains("dharti") {
+            topic = "earth environment latest news"
+        } else {
+            topic = question
+        }
+        return await searchAnswer(topic: topic, question: question, hindi: hindi)
+    }
+
+    static let roadmapHI = """
+    Sir, ab tak implement hai: wake-session voice, stop/mute/pause-continue, ek constant voice, language match, random search khud karke, news/weather, general knowledge self-search ke saath, teaching ek-topic 5-sawaal gate ke saath, training modules, Mac control apps kholna-band karna sleep/lock, fuzzy file finder, edit/photo delegation Final Cut/DaVinci/Photos me, creative discussion, calendar/reminders, health sirf puchne par.
+    Aur doable hai: behtar Hindi voice model jab free mile, voiceprint enforcement, simulator bridge gehra, iPhone companion, website/WordPress help, proactive useful AI updates briefing me.
+    Not doable honestly: Muse ke tokens app me plug karna, pre-login unlock, paid cheez free bolna, doctor ki jagah diagnosis, bina permission kuch bhejna/delete karna.
+    Meri salah: pehle voice basics perfect, phir voiceprint, phir simulator bridge.
+    """
+    static let roadmapEN = """
+    Sir, implemented so far: wake-session voice, stop/mute/pause-continue, one constant voice, language match, self-search on any topic, news/weather, general knowledge with sources, one-topic teaching with a 5-question gate, training modules, Mac control including closing apps and sleep/lock, fuzzy file finder, edit/photo delegation to Final Cut/DaVinci/Photos, creative discussion, calendar/reminders, health only when asked.
+    Still doable: a better Hindi voice model when a free one fits, voiceprint enforcement, a deeper simulator bridge, an iPhone companion, website/WordPress help, proactive useful AI updates in the briefing.
+    Honestly not doable: plugging Muse tokens into the app, pre-login unlock, calling paid things free, replacing a doctor's diagnosis, sending or deleting anything without permission.
+    My advice: voice basics perfect first, then voiceprint, then the simulator bridge.
+    """
+
+    /// Safe medical/first-aid guidance. Never a definitive
+    /// diagnosis; red flags urge doctor/emergency immediately.
+    static func medicalAnswer(q: String, hindi: Bool) -> BrainAnswer? {
+        let emergency = ["chest pain", "seene me dard", "saans nahi",
+            "breathing difficulty", "behosh", "unconscious", "khoon band nahi",
+            "bleeding not stopping", "stroke", "paralysis", "seizure",
+            "daura", "suicide", "khud ko maar"]
+        if emergency.contains(where: { q.contains($0) }) {
+            return BrainAnswer(text: hindi
+                ? "Sir, ye serious ho sakta hai — abhi turant emergency number 112 par call karo ya sabse paas ke hospital jao. Main diagnosis nahi de sakta aur wait karna risk hai. Kisi ko saath rakho, akele drive mat karo."
+                : "Sir, this could be serious — call emergency 112 right now or go to the nearest hospital. I cannot diagnose, and waiting is a risk. Keep someone with you and do not drive yourself.",
+                layer: .utility, confidence: 0.9)
+        }
+        if q.contains("cut") || q.contains("kat gaya") || q.contains("knife")
+            || q.contains("chaku") {
+            return BrainAnswer(text: hindi
+                ? "Sir, chhota cut hai to: saaf paani se dho lo, saaf kapde/gauze se 10-15 minute dabakar rakho khoon rokne ke liye, phir antiseptic aur bandage. Doctor ke paas jao agar khoon 15 minute me na ruke, cut gehra/khula ho, ungli hilane me dikkat ho, ya tetanus ka teeka 5 saal se purana ho. Ye first aid hai, diagnosis nahi."
+                : "Sir, for a small cut: rinse with clean water, press a clean cloth or gauze for 10-15 minutes to stop bleeding, then antiseptic and a bandage. See a doctor if bleeding does not stop in 15 minutes, the cut is deep or gaping, finger movement is affected, or your tetanus shot is over 5 years old. This is first aid, not a diagnosis.",
+                layer: .utility, confidence: 0.85)
+        }
+        if q.contains("jal gaya") || q.contains("burn") {
+            return BrainAnswer(text: hindi
+                ? "Sir, jale hue hisse ko 10-20 minute thande behte paani ke neeche rakho, barf ya toothpaste mat lagao, saaf kapde se dhako. Doctor ke paas jao agar chhaale bade hon, chehra/haath/jod jala ho, ya dard zyada ho. Ye first aid hai, diagnosis nahi."
+                : "Sir, cool the burn under running water for 10-20 minutes, no ice or toothpaste, cover with a clean cloth. See a doctor if blisters are large, face/hands/joints are burnt, or pain is severe. This is first aid, not a diagnosis.",
+                layer: .utility, confidence: 0.85)
+        }
+        let symptoms = ["symptom", "lakshan", "bukhar", "fever", "dard",
+            "pain", "sardi", "khansi", "headache", "sar dard",
+            "pet dard", "ulti", "vomit", "bimari", "beemar", "doctor"]
+        if symptoms.contains(where: { q.contains($0) }) {
+            return BrainAnswer(text: hindi
+                ? "Sir, basic idea de sakta hoon, pakka diagnosis nahi — wo doctor hi karega. Aam taur par bukhar/sardi/khansi viral infection se hote hain: aaram, paani zyada, bukhar ki dawa label ke hisaab se. Doctor zaroor dikhao agar bukhar 3 din se zyada rahe, saans me dikkat, seene me dard, lagataar ulti, ya kamzori badhe. Apne exact symptoms batao to main seriousness ka basic andaza aur red flags bata dunga."
+                : "Sir, I can give a basic idea, not a definite diagnosis — only a doctor can do that. Fever, cold and cough are commonly viral: rest, fluids, fever medicine as per the label. Definitely see a doctor if fever lasts over 3 days, or there is breathing difficulty, chest pain, repeated vomiting, or growing weakness. Tell me your exact symptoms and I will outline likely seriousness and red flags.",
+                layer: .utility, confidence: 0.7)
+        }
+        return nil
+    }
+
+    /// One useful AI/tech line for the daily briefing, or nil when
+    /// nothing relevant — proactive, never spam.
+    func briefingAIline() async -> String? {
+        let result = await live.fetchNews(categories: [.techAI], limitPerFeed: 6)
+        let relevant = ["ai", "model", "voice", "video", "edit",
+                        "apple", "openai", "google", "meta", "chip"]
+        let item = result.items.first { item in
+            let title = item.title.lowercased()
+            return relevant.contains { title.contains($0) }
+        }
+        guard let item else { return nil }
+        return "AI/tech useful update: \(item.title) — \(item.source). Jarvis ke liye fayda ho to boliye, integration plan bana dunga."
+    }
+
     // MARK: Voice entry (coordinator routes transcripts here)
 
     /// Returns a spoken summary, or nil if this is not a brain

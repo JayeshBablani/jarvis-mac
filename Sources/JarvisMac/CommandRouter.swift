@@ -102,6 +102,10 @@ final class CommandRouter {
             return [WorkflowBriefingLine(text: String(answer.text.prefix(900)),
                                          sourceLabel: "Live RSS, cited in Brain")]
         }
+        WorkflowEngine.shared.aiProvider = {
+            guard let line = await BrainEngine.shared.briefingAIline() else { return [] }
+            return [WorkflowBriefingLine(text: line, sourceLabel: "Live tech/AI RSS")]
+        }
         WorkflowEngine.shared.trendsProvider = {
             let answer = await LiveKnowledgeService.shared.trendingTopics()
             return [WorkflowBriefingLine(text: String(answer.text.prefix(600)),
@@ -527,6 +531,20 @@ final class CommandRouter {
             say(reply)
             return
         }
+        // v0.9.7 LITERALLY-EVERYTHING KNOWLEDGE: AI progressions,
+        // space, earth, riots, business, medical/first aid, roadmap.
+        if BrainEngine.isKnowledgeDomain(original) {
+            state.hudMode = .command
+            say(hindi ? "Ek second, sir — basic jawab aur zaroorat padi to latest search karke la raha hoon."
+                      : "One second, sir — basic answer first, and I will search the latest myself if needed.")
+            Task { [weak self] in
+                let answer = await BrainEngine.shared.knowledgeAnswer(
+                    question: original, hindi: hindi)
+                self?.say(String(answer.text.prefix(1200)))
+            }
+            return
+        }
+
         // v0.9.5 CAPABILITY QUESTIONS: "how equipped are you in
         // editing / how much editing do you know" -> honest answer.
         if let reply = capabilityAnswer(cmd: cmd, hindi: hindi) {

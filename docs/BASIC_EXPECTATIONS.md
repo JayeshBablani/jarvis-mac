@@ -10,3 +10,5 @@ Edit/photo delegation: plan in Jarvis, execute in Final Cut/DaVinci/Photos; ye w
 Safety: TouchID only delete/shutdown/restart/send; confirm dangerous; audit.
 UI: live HUD no refresh; premium studios only on explicit open; downloads never auto heavy; mute state clear; no SYSTEM spam; no reading UI aloud.
 Additions 25 Dec late: basic performance smooth/fast; general AI knowledge every topic basic, advanced via self-search; teaching one topic at a time, 4-5 questions, advance only when Jay answers right, never nonstop monologue; cache deletion automatic no TouchID.
+
+Additions 25 Dec night (v0.9.7): literally everything knowledge — AI progressions, space/astronomy, earth, riots/news, business launches/inventions, medical symptoms basic idea + seriousness + doctor guidance, first aid; AI advisor (useful for us, integrate how, benefit); implemented vs doable roadmap honest; proactive useful AI line in briefing only when relevant.

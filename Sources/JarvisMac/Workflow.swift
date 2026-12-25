@@ -174,6 +174,7 @@ final class WorkflowEngine: ObservableObject {
     var weatherProvider: WorkflowLineProvider?
     var newsProvider: WorkflowLineProvider?
     var trendsProvider: WorkflowLineProvider?
+    var aiProvider: WorkflowLineProvider?
 
     /// v0.9.5: var, recreated on refresh — a long-lived store can
     /// keep reporting the grant state from launch even after Jay
@@ -652,6 +653,11 @@ final class WorkflowEngine: ObservableObject {
         lines.append(contentsOf: await providerSection(
             title: "GLOBAL TRENDS", provider: trendsProvider))
 
+        if let aiProvider, let aiLines = try? await aiProvider(), !aiLines.isEmpty {
+            lines.append("")
+            lines.append("AI/TECH USEFUL (sirf relevant ho tab)")
+            for line in aiLines { lines.append("- \(line.text) [\(line.sourceLabel)]") }
+        }
         lines.append("")
         lines.append("Bas itna hi, sir. Pehla kaam hook wala — baaki din uske peeche chalega.")
         briefingText = lines.joined(separator: "\n")

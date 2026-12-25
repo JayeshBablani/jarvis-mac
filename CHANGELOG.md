@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.7 (build 27) — Literally-everything knowledge (2026-12-25)
+- KNOWLEDGE DOMAINS: AI progressions worldwide, space/astronomy, earth, riots/news, business launches/inventions — basic answer immediately, latest/advanced via Jarvis self-search with sources, reported on HUD.
+- MEDICAL/FIRST AID: symptoms basic idea + seriousness + doctor needed or not; knife cut/burn first aid steps; red flags (chest pain, breathing difficulty, uncontrolled bleeding...) urge 112/hospital immediately. Never a definitive diagnosis.
+- AI PROGRESSION ADVISOR: "AI me kya naya hai / useful for us" searches latest, explains benefit for Jay/Jarvis and integration conditions (free, smooth on Mac, breaks nothing). "Humne kya implement kiya, aur kya kar sakte hain" gives honest implemented list + doable/not-doable roadmap.
+- PROACTIVE BRIEFING: daily briefing includes one useful AI/tech line only when relevant — never spam.
+
 ## 0.9.6 (build 26) — Basic expectations: self-knowledge, close apps, general knowledge, proper teaching, cache no Touch ID (2026-12-25)
 - SELF-KNOWLEDGE: "what do you know / tumhe kya aata hai / list commands / commands batao / what can you teach" — short spoken summary + full capability/command list on HUD. Capability answer for any topic.
 - CLOSE APPS: close/quit any running app by fuzzy name (Terminal, Chrome, Final Cut...), "Jarvis close yourself / khud ko band karo" quits gracefully. Open/switch fuzzy-matches running + installed apps, handled early so no handler steals it.
