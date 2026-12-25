@@ -1643,7 +1643,7 @@ final class LiveKnowledgeService: ObservableObject {
     }
 
     /// v0.9.5: English form of the Hinglish condition strings above.
-    static func weatherConditionEnglish(_ hindiCondition: String) -> String {
+    nonisolated static func weatherConditionEnglish(_ hindiCondition: String) -> String {
         let map = ["saaf aasmaan": "clear sky", "halke baadal": "partly cloudy",
                    "ghane baadal": "overcast", "dhundh (fog)": "fog",
                    "boonda-baandi": "drizzle", "baarish": "rain",
