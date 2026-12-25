@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.8 (build 28) — Literally every domain + random discussion (2026-12-26)
+- EVERY DOMAIN KNOWLEDGE: finance, banking, stock market, mutual funds/SIP, NGO/social sector, technology, engineering, space, business, medical — plus any random topic. Basic answer immediately (deterministic), latest/advanced via Jarvis self-search with sources on HUD.
+- FINANCE LABEL: education only, never personalised investment advice; brief risk disclaimer on basics and latest answers.
+- CONSPIRACY: flat earth, moon landing, Illuminati, Area 51, Bermuda Triangle and general theories discussed as claims vs evidence, always labelled unverified; latest claims self-searched then labelled.
+- MULTIVERSE/UNIVERSE: observable universe ~93 billion light-years, age ~13.8 billion years; multiverse stated as hypothesis with no direct evidence yet.
+- ASTROLOGY/NUMEROLOGY: sun sign, moon sign, kundli, life path number explained; labelled belief/entertainment, not science.
+- RANDOM DISCUSSION MODE: "random baat karte hain / conspiracy discuss karo" starts conversational back-and-forth (local brain when available, deterministic fallback, factual turns self-search, always a question back). "Topic change" switches, "discussion band / end discussion" exits, hard commands escape and route normally.
+
 ## 0.9.7 (build 27) — Literally-everything knowledge (2026-12-25)
 - KNOWLEDGE DOMAINS: AI progressions worldwide, space/astronomy, earth, riots/news, business launches/inventions — basic answer immediately, latest/advanced via Jarvis self-search with sources, reported on HUD.
 - MEDICAL/FIRST AID: symptoms basic idea + seriousness + doctor needed or not; knife cut/burn first aid steps; red flags (chest pain, breathing difficulty, uncontrolled bleeding...) urge 112/hospital immediately. Never a definitive diagnosis.

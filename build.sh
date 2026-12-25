@@ -3,7 +3,7 @@
 #
 # Copyright (c) 2026 Jayesh Bablani. All rights reserved.
 # Proprietary — personal use only. See LICENSE.
-# Bundle ID: com.jayeshbablani.jarvis · Version: 0.9.7 (Resources/Info.plist)
+# Bundle ID: com.jayeshbablani.jarvis · Version: 0.9.8 (Resources/Info.plist)
 #
 # Signing: ./sign.sh signs as "Jayesh Bablani" (self-signed certificate in
 # the login Keychain, one-time setup in docs/SIGNING.md). If that identity
@@ -107,7 +107,7 @@ for arg in ${@+"$@"}; do
 done
 
 echo ""
-echo "Done: $APP_DIR  (Jarvis 0.9.7, com.jayeshbablani.jarvis)"
+echo "Done: $APP_DIR  (Jarvis 0.9.8, com.jayeshbablani.jarvis)"
 echo "Verify authorship: codesign -dvv $APP_DIR   (look for Authority=Jayesh Bablani)"
 echo "First launch: right-click Jarvis.app > Open > Open (self-signed, not notarised)."
 echo "Then grant Microphone, Speech Recognition, Accessibility, and Full Disk Access when asked."

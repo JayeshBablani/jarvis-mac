@@ -63,6 +63,11 @@ final class CommandRouter {
     }
     private var pendingFileSelection: PendingFileSelection?
 
+    /// v0.9.8 random discussion session: topic + turn count while
+    /// Jay is in fun back-and-forth mode (conspiracy, multiverse,
+    /// astrology, any random topic). Hard commands escape it.
+    private var randomDiscussion: (topic: String, turn: Int)?
+
     init(state: AppState) {
         self.state = state
         wirePhase4()
@@ -474,6 +479,92 @@ final class CommandRouter {
         if let reply = TrainingEngine.shared.handleVoiceCommand(original) {
             say(reply)
             return
+        }
+
+        // v0.9.8 RANDOM DISCUSSION MODE: "random baat karte hain /
+        // conspiracy discuss" starts fun back-and-forth on any
+        // topic (conspiracy labelled unverified, claims vs
+        // evidence). Hard commands escape; exit phrases end it.
+        let discussionStart = ["random baat", "random discussion",
+            "random shit", "conspiracy discuss", "conspiracy theory",
+            "aise hi baat", "gappe", "bakwaas karte",
+            "multiverse discuss", "universe discuss",
+            "astrology discuss", "random topic"]
+        if discussionStart.contains(where: { cmd.contains($0) }) {
+            let topic: String
+            if cmd.contains("conspiracy") || cmd.contains("flat earth")
+                || cmd.contains("illuminati") || cmd.contains("area 51") {
+                topic = "conspiracy theories"
+            } else if cmd.contains("multiverse") {
+                topic = "multiverse"
+            } else if cmd.contains("universe") || cmd.contains("brahmand") {
+                topic = "universe"
+            } else if cmd.contains("astrology") || cmd.contains("jyotish")
+                || cmd.contains("numerology") {
+                topic = "astrology and numerology"
+            } else if cmd.contains("finance") || cmd.contains("stock")
+                || cmd.contains("mutual fund") {
+                topic = "finance and markets"
+            } else {
+                topic = "random"
+            }
+            randomDiscussion = (topic: topic, turn: 0)
+            state.hudMode = .command
+            if topic == "random" {
+                say(hindi
+                    ? "Bilkul, sir — random baat karte hain. Topic chuno: conspiracy theories, multiverse, astrology, finance, space, ya jo mann kare. Main claim aur evidence alag rakhunga, maza pura hoga."
+                    : "Absolutely, sir — random discussion it is. Pick a topic: conspiracy theories, the multiverse, astrology, finance, space, or anything you like. I will keep claims and evidence separate, and the fun intact.")
+            } else {
+                say(hindi
+                    ? "Chalo sir, \(topic) pe random discussion shuru. Ek rule: claim aur evidence alag, unverified ko unverified bolenge. Tum apni pehli baat rakho — tumhe isme sabse ajeeb kya lagta hai?"
+                    : "Let us begin, sir — random discussion on \(topic). One rule: claims and evidence stay separate, unverified stays labelled. You first — what strikes you as the strangest part?")
+            }
+            return
+        }
+        if var discussion = randomDiscussion {
+            let exitPhrases = ["discussion band", "random band",
+                "topic band", "normal mode", "baat band karo",
+                "discussion khatam", "random khatam", "end discussion",
+                "stop discussion"]
+            if exitPhrases.contains(where: { cmd.contains($0) }) {
+                randomDiscussion = nil
+                say(hindi ? "Theek hai, sir. Random discussion band — normal mode."
+                          : "Very well, sir. Random discussion closed — normal mode.")
+                return
+            }
+            if cmd.contains("topic change") || cmd.contains("dusra topic")
+                || cmd.contains("topic badlo") {
+                discussion = (topic: "random", turn: 0)
+                randomDiscussion = discussion
+                say(hindi
+                    ? "Topic badal diya, sir. Naya topic bolo — conspiracy, multiverse, astrology, finance, space, ya kuch bhi random."
+                    : "Topic changed, sir. Name the new one — conspiracy, multiverse, astrology, finance, space, or anything random.")
+                return
+            }
+            // Hard commands escape discussion and route normally.
+            let hardMarkers = ["kholo", "open ", "sleep", "lock",
+                "wifi", "bluetooth", "screenshot", "volume", "news",
+                "khabrein", "mausam", "weather", "sikhao", "teach me",
+                "script", "battery", "storage", "cache", "band karo"]
+            if !hardMarkers.contains(where: { cmd.contains($0) }) {
+                discussion.turn += 1
+                randomDiscussion = discussion
+                let topic = discussion.topic == "random"
+                    ? original : discussion.topic
+                if discussion.topic == "random" {
+                    randomDiscussion = (topic: original,
+                                        turn: discussion.turn)
+                }
+                state.hudMode = .command
+                Task { [weak self] in
+                    let answer = await BrainEngine.shared.discussionAnswer(
+                        topic: topic, utterance: original,
+                        hindi: hindi, turn: discussion.turn)
+                    self?.say(String(answer.text.prefix(1200)))
+                }
+                return
+            }
+            randomDiscussion = nil
         }
 
         // Phase 5: conversational creative session (claims only while
@@ -1814,6 +1905,8 @@ final class CommandRouter {
             Sir, ye sab main kar sakta hoon:
             MAC: "Chrome/Terminal/Final Cut kholo", "Terminal band karo", "Jarvis khud ko band karo", sleep, lock, wifi/bluetooth on-off, volume, brightness, screenshot, dictation type karo.
             SEARCH/KNOWLEDGE: koi bhi topic search karo, latest news, mausam, "X ke baare me batao", general sawal — advanced ho to khud search karke sources ke saath.
+            HAR DOMAIN: finance/banking/stock/mutual fund (education, advice nahi), NGO, technology, engineering, space, astrology/numerology (belief/entertainment label), conspiracy (unverified label, claim vs evidence), multiverse — basic turant, latest khud search.
+            RANDOM DISCUSSION: "random baat karte hain", "conspiracy discuss karo" — back-and-forth baat, "topic change" / "discussion band" se control.
             SEEKHO/SIKHAO: "aaj ka lesson", "editing/acting/camera/script sikhao", "mujhe <koi bhi topic> sikhao" — ek topic, phir 5 sawaal ek-ek karke, sahi jawab par hi aage.
             CREATIVE: idea/script discuss karo, script banao, caption banao, training progress.
             EDIT/PHOTO: reference seekho, ye wali video seekho, clip edit plan Final Cut/DaVinci me, photo style copy.
@@ -1827,6 +1920,8 @@ final class CommandRouter {
         Sir, here is everything I can do:
         MAC: "open Chrome/Terminal/Final Cut", "close Terminal", "Jarvis close yourself", sleep, lock, Wi-Fi/Bluetooth on-off, volume, brightness, screenshot, dictate/type.
         SEARCH/KNOWLEDGE: search any topic, latest news, weather, "tell me about X", general questions — advanced topics I search myself and answer with sources.
+        EVERY DOMAIN: finance/banking/stocks/mutual funds (education, not advice), NGO, technology, engineering, space, astrology/numerology (belief/entertainment label), conspiracy (unverified label, claims vs evidence), multiverse — basics instantly, latest self-searched.
+        RANDOM DISCUSSION: "random discussion", "discuss conspiracy theories" — back-and-forth chat, "topic change" / "end discussion" to control.
         LEARN/TEACH: "today's lesson", "teach me editing/acting/camera/script", "teach me <any topic>" — one topic, then 5 questions one by one, advancing only when you answer right.
         CREATIVE: discuss an idea/script, write a script, captions, training progress.
         EDIT/PHOTO: learn a reference, learn this video, edit plan opened in Final Cut/DaVinci, copy a photo style.

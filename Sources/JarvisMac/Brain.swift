@@ -2795,7 +2795,18 @@ final class BrainEngine: ObservableObject {
             "doctor", "bimari", "beemar", "sardi", "khansi",
             "headache", "sar dard", "pet dard", "ulti", "vomit",
             "implement kiya", "implemented", "aur kya kar sakte",
-            "what else can we", "doable"]
+            "what else can we", "doable",
+            // v0.9.8 literally every domain
+            "finance", "banking", "bank account", "stock market",
+            "share market", "mutual fund", " sip ", "sip kya", "sip me", "nifty", "sensex",
+            "shares", "investment", "invest kar", "paisa invest",
+            " ngo ", "ngo kya", "ngo kaise", "social sector", "charity", "samaj seva",
+            "engineering", "technology", "conspiracy", "multiverse",
+            "universe", "brahmand", "sun sign", "moon sign", "rashi",
+            "kundli", "horoscope", "numerology", "ank jyotish",
+            "jyotish", "random baat", "random discussion",
+            "random shit", "flat earth", "illuminati", "area 51",
+            "bermuda triangle", "moon landing"]
         return markers.contains { q.contains($0) }
     }
 
@@ -2811,6 +2822,12 @@ final class BrainEngine: ObservableObject {
         // Medical / first aid: immediate safe guidance, no search delay.
         if let medical = Self.medicalAnswer(q: q, hindi: hindi) {
             return medical
+        }
+        // v0.9.8 every-domain basics: immediate deterministic
+        // answer, honest labels; latest/advanced self-search.
+        if let domain = await Self.domainBasicsAnswer(
+            q: q, question: question, hindi: hindi, engine: self) {
+            return domain
         }
         // AI progression advisor: latest via search + integration advice.
         if q.contains("ai") && (q.contains("progression") || q.contains("progress")
@@ -2836,6 +2853,16 @@ final class BrainEngine: ObservableObject {
             topic = "business launches inventions latest news"
         } else if q.contains("earth") || q.contains("dharti") {
             topic = "earth environment latest news"
+        } else if q.contains(" ngo ") || q.contains("ngo kya") || q.contains("social sector")
+            || q.contains("charity") {
+            topic = "NGO social sector India latest developments"
+        } else if q.contains("engineering") {
+            topic = "engineering latest developments explained"
+        } else if q.contains("technology") || q.contains("tech") {
+            topic = "technology latest developments explained"
+        } else if q.contains("finance") || q.contains("banking")
+            || q.contains("stock") || q.contains("mutual fund") {
+            topic = "finance banking stock market mutual funds India latest"
         } else {
             topic = question
         }
@@ -2891,6 +2918,222 @@ final class BrainEngine: ObservableObject {
                 layer: .utility, confidence: 0.7)
         }
         return nil
+    }
+
+
+    // MARK: v0.9.8 every-domain basics + random discussion
+
+    /// Deterministic basic answers for the domains Jay named, with
+    /// honest labels. Returns nil for topics that should go to
+    /// self-search (latest rates/prices/news, NGO/engineering/tech
+    /// developments) — knowledgeAnswer handles those with sources.
+    static func domainBasicsAnswer(q: String, question: String,
+                                   hindi: Bool,
+                                   engine: BrainEngine) async -> BrainAnswer? {
+        let latest = ["latest", "aaj", "today", "abhi", "current",
+                      "rate", "price", "bhav", "news", "khabar"]
+            .contains { q.contains($0) }
+        // Conspiracy: claims vs evidence, labelled unverified.
+        if q.contains("conspiracy") || q.contains("flat earth")
+            || q.contains("illuminati") || q.contains("area 51")
+            || q.contains("bermuda") || q.contains("moon landing") {
+            if latest {
+                var answer = await engine.searchAnswer(
+                    topic: question, question: question, hindi: hindi)
+                answer.text += hindi
+                    ? "\n\nLabel saaf hai, sir: ye conspiracy claims hain — unverified. Upar jo evidence mila wahi sach ke paas hai; claim ko fact mat samjho. Discuss karna hai to bolo, maza aayega, bas label yaad rakhenge."
+                    : "\n\nClear label, sir: these are conspiracy claims — unverified. The evidence above is what is closest to fact; do not take the claim as fact. Say the word and we will discuss it for fun, label intact."
+                return answer
+            }
+            return BrainAnswer(text: hindi ? Self.conspiracyHI(q)
+                                           : Self.conspiracyEN(q),
+                               layer: .utility, confidence: 0.8)
+        }
+        // Universe / multiverse.
+        if q.contains("multiverse") || q.contains("universe")
+            || q.contains("brahmand") {
+            return BrainAnswer(text: hindi ? Self.universeHI
+                                           : Self.universeEN,
+                               layer: .utility, confidence: 0.85)
+        }
+        // Astrology / numerology: concepts, belief/entertainment label.
+        if q.contains("astrology") || q.contains("jyotish")
+            || q.contains("sun sign") || q.contains("moon sign")
+            || q.contains("rashi") || q.contains("kundli")
+            || q.contains("horoscope") || q.contains("numerology")
+            || q.contains("ank jyotish") {
+            return BrainAnswer(text: hindi ? Self.astrologyHI(q)
+                                           : Self.astrologyEN(q),
+                               layer: .utility, confidence: 0.8)
+        }
+        // Finance / banking / stock / mutual funds: education only.
+        let finance = ["finance", "banking", "bank account",
+            "stock market", "share market", "mutual fund", " sip ", "sip kya",
+            "nifty", "sensex", "shares", "investment", "invest"]
+        if finance.contains(where: { q.contains($0) }) {
+            if latest {
+                var answer = await engine.searchAnswer(
+                    topic: "India finance banking stock market mutual funds latest",
+                    question: question, hindi: hindi)
+                answer.text += hindi
+                    ? "\n\nNote, sir: ye jaankari education ke liye hai, personal investment advice nahi. Market me risk hota hai; paisa lagane se pehle apni research ya registered advisor se salah lo."
+                    : "\n\nNote, sir: this is education, not personalised investment advice. Markets carry risk; do your own research or consult a registered advisor before investing."
+                return answer
+            }
+            return BrainAnswer(text: hindi ? Self.financeHI(q)
+                                           : Self.financeEN(q),
+                               layer: .utility, confidence: 0.85)
+        }
+        return nil
+    }
+
+    static func conspiracyHI(_ q: String) -> String {
+        if q.contains("flat earth") {
+            return "Sir, claim: Dharti flat hai aur agencies sach chhupa rahi hain. Evidence: jahaz ke routes, time zones, taaron ka alag hemispheres me ulta ghoomna, aur khud ke photos — sab gol Dharti se match karte hain. Verdict: claim unverified aur evidence ke khilaf hai. Phir bhi discuss karne me maza hai — bolo, dono side rakh ke baat karte hain, label saaf rahega: theory, fact nahi."
+        }
+        if q.contains("moon landing") {
+            return "Sir, claim: 1969 moon landing studio me shoot hui thi. Evidence: moon rocks jo duniya bhar ke scientists ne test kiye, laser reflectors jo aaj bhi kaam karte hain, aur dusre deshon ki tracking. Verdict: landing asli thi; conspiracy unverified hai. Discuss karna hai to har claim ek-ek karke evidence se tolte hain."
+        }
+        if q.contains("illuminati") {
+            return "Sir, claim: ek secret group duniya control karta hai. Evidence: asal Illuminati 1776 ka ek chhota Bavarian group tha jo band ho gaya; aaj ke daave symbols aur coincidences par tike hain, documents par nahi. Verdict: unverified theory. Maza discussion me hai, bas use fact ka darja nahi denge."
+        }
+        if q.contains("area 51") {
+            return "Sir, claim: Area 51 me aliens chhupaye hain. Evidence: ye ek asli secret military test base hai (U-2, stealth planes yahi test hue); alien bodies ka koi verified saboot nahi mila. Verdict: base asli, alien wala hissa unverified. Bolo to poori kahani kholte hain."
+        }
+        if q.contains("bermuda") {
+            return "Sir, claim: Bermuda Triangle me jahaz/planes gayab hote hain kisi mystery se. Evidence: us area me traffic hi itna zyada hai; gayab hone ki dar duniya ke dusre busy samundron jaisi hi hai, mausam aur human error zyada tar cases samjhate hain. Verdict: mystery unverified. Phir bhi famous cases sunne me maza hai — bolo?"
+        }
+        return "Sir, conspiracy theories discuss karne ke liye hazir hoon — bas ek rule: claim aur evidence alag-alag rakhenge, unverified ko unverified bolenge. Flat earth, moon landing, Illuminati, Area 51, Bermuda Triangle — kis se shuru karein? Ya tum apni wali theory batao, main evidence wala side rakhunga."
+    }
+
+    static func conspiracyEN(_ q: String) -> String {
+        if q.contains("flat earth") {
+            return "Sir, the claim: Earth is flat and agencies hide it. The evidence: flight routes, time zones, stars rotating oppositely in the two hemispheres, and direct photos — all match a round Earth. Verdict: the claim is unverified and against the evidence. Still fun to discuss — say the word and we will weigh both sides, label intact: theory, not fact."
+        }
+        if q.contains("moon landing") {
+            return "Sir, the claim: the 1969 moon landing was filmed in a studio. The evidence: moon rocks tested by scientists worldwide, laser reflectors still working today, and tracking by other countries. Verdict: the landing was real; the conspiracy is unverified. We can weigh each claim against the evidence one by one if you like."
+        }
+        if q.contains("illuminati") {
+            return "Sir, the claim: a secret group controls the world. The evidence: the real Illuminati was a small Bavarian group from 1776 that disbanded; modern claims rest on symbols and coincidences, not documents. Verdict: unverified theory. Fun to discuss, without granting it the status of fact."
+        }
+        if q.contains("area 51") {
+            return "Sir, the claim: aliens are hidden at Area 51. The evidence: it is a real secret military test base (U-2 and stealth aircraft were tested there); no verified evidence of alien bodies has ever surfaced. Verdict: base real, alien part unverified. Say the word and we will open the full story."
+        }
+        if q.contains("bermuda") {
+            return "Sir, the claim: ships and planes vanish in the Bermuda Triangle by some mystery. The evidence: traffic there is simply very heavy; disappearance rates match other busy seas, and weather plus human error explain most cases. Verdict: mystery unverified. The famous cases are still fun to hear — shall I?"
+        }
+        return "Sir, I am ready to discuss conspiracy theories — one rule: claims and evidence stay separate, and unverified stays labelled unverified. Flat earth, moon landing, Illuminati, Area 51, Bermuda Triangle — where shall we start? Or give me your theory and I will hold the evidence side."
+    }
+
+    static let universeHI = """
+    Sir, basic sach ye hai: jo universe hum dekh sakte hain (observable universe) uska diameter lagbhag 93 billion light-years hai, aur umar lagbhag 13.8 billion saal. Poora universe isse kahin bada ho sakta hai, shayad infinite bhi — pakka nahi pata.
+    Multiverse ek hypothesis hai: kuch theories kehti hain hamara universe kai universes me se ek hai, har ek ke apne rules. Lekin abhi tak iska koi direct evidence nahi mila — ye science ki frontier wali soch hai, proven fact nahi.
+    Matlab: ek universe pakka hai, baaki abhi kalpana aur maths me hain. Isi pe random discussion karein? Tum batao — agar dusra universe hota, wahan kya alag hota?
+    """
+    static let universeEN = """
+    Sir, the basic facts: the universe we can see (the observable universe) is about 93 billion light-years across and about 13.8 billion years old. The whole universe may be far bigger, possibly infinite — nobody knows for certain.
+    The multiverse is a hypothesis: some theories say our universe is one of many, each with its own rules. There is no direct evidence yet — it is frontier thinking, not proven fact.
+    So: one universe is certain, the rest live in maths and imagination for now. Shall we discuss it randomly? Tell me — if another universe existed, what would be different there?
+    """
+
+    static func astrologyHI(_ q: String) -> String {
+        if q.contains("numerology") || q.contains("ank") {
+            return "Sir, numerology me numbers ko meaning diya jata hai — jaise date of birth ke digits jod-jod kar ek single number (life path number) nikalta hai, aur har number ka ek swabhav mana jata hai: 1 leader, 2 shaant, 3 creative, aise hi. Saaf label: ye belief/entertainment hai, science nahi — isse future pakka nahi hota. Apni birth date batao to life path nikal ke mazedaar reading deta hoon, entertainment samajh ke."
+        }
+        return "Sir, astrology basics: Sun sign wo rashi hai jisme janm ke time Suraj tha (jaise Mesh/Aries, Vrishabh/Taurus) — ye tumhari pehchan aur ego se joda jata hai. Moon sign janm ke time Chandrama ki rashi hai — mann aur emotions se joda jata hai, Vedic astrology me ye khaas important hai. Kundli janm ke exact time aur jagah se banta chart hai jisme saare grah kahan the ye dikhta hai. Saaf label: ye belief/entertainment hai, proven science nahi. Apni birth date, time aur jagah batao to sun/moon sign nikal ke deta hoon."
+    }
+
+    static func astrologyEN(_ q: String) -> String {
+        if q.contains("numerology") || q.contains("ank") {
+            return "Sir, numerology assigns meaning to numbers — for example, adding your birth-date digits down to one number (the life path number), each with a supposed nature: 1 the leader, 2 the calm one, 3 the creative, and so on. Clear label: this is belief and entertainment, not science — it does not fix your future. Give me your birth date and I will work out your life path for a fun reading, taken as entertainment."
+        }
+        return "Sir, astrology basics: your Sun sign is the zodiac sign the Sun was in at your birth (Aries, Taurus and so on) — linked to identity and ego. Your Moon sign is where the Moon was — linked to mind and emotions, especially important in Vedic astrology. A kundli is the full birth chart from your exact birth time and place, showing where every planet sat. Clear label: belief and entertainment, not proven science. Give me your birth date, time and place and I will work out your Sun and Moon signs."
+    }
+
+    static func financeHI(_ q: String) -> String {
+        let note = " Note: ye education hai, personal investment advice nahi; market me risk hota hai."
+        if q.contains("mutual fund") || q.contains("sip") {
+            return "Sir, mutual fund matlab bahut saare logon ka paisa ek jagah jama hokar expert dwara shares/bonds me lagta hai — risk bant jata hai. SIP matlab har mahine fixed chhoti rakam automatically invest hona, taaki market upar-neeche ka average ban jaye. Equity fund zyada return ki ummeed, zyada risk; debt fund shaant, kam return. Lambi muddat aur apna goal dekh ke chuna jata hai." + note
+        }
+        if q.contains("stock") || q.contains("share") || q.contains("nifty")
+            || q.contains("sensex") {
+            return "Sir, stock/share matlab kisi company me chhoti hissedari — company badhe to share ki keemat aam taur par badhti hai, ghate to ulta. Nifty 50 badi companies ka index hai, Sensex 30 ka — ye market ka mood dikhate hain. Share kharidna matlab business me partner banna, lottery nahi; company ke numbers aur lambi soch kaam aati hai." + note
+        }
+        if q.contains("bank") {
+            return "Sir, banking basics: savings account paisa surakshit rakhne aur len-den ke liye, FD fixed time ke liye pakka interest, loan matlab bank ka paisa udhaar jiska interest dena padta hai. Credit score tumhari udhaar wapas karne ki reputation hai — achha score matlab sasta loan. UPI/NEFT/IMPS paisa bhejne ke tareeke hain, speed aur limit alag-alag." + note
+        }
+        return "Sir, finance ka basic matlab hai paisa sambhalna: kamana, bachana, invest karna, risk samajhna. Pehle emergency fund (3-6 mahine ka kharcha), phir bima, phir lambi muddat ke liye investment — yahi aam samajhdari wala order hai. Banking, stock market, mutual fund — jis hisse pe bolo, detail me samjhata hoon." + note
+    }
+
+    static func financeEN(_ q: String) -> String {
+        let note = " Note: this is education, not personalised investment advice; markets carry risk."
+        if q.contains("mutual fund") || q.contains("sip") {
+            return "Sir, a mutual fund pools many people's money and an expert invests it in shares or bonds, spreading the risk. An SIP invests a fixed small amount every month automatically, averaging out market ups and downs. Equity funds aim for higher returns with higher risk; debt funds are calmer with lower returns. The choice depends on your goal and time horizon." + note
+        }
+        if q.contains("stock") || q.contains("share") || q.contains("nifty")
+            || q.contains("sensex") {
+            return "Sir, a stock or share is a small ownership slice of a company — if the company grows, the share price usually rises, and vice versa. The Nifty tracks 50 large companies, the Sensex 30 — they show the market's mood. Buying shares means partnering in a business, not a lottery; company numbers and a long view matter." + note
+        }
+        if q.contains("bank") {
+            return "Sir, banking basics: a savings account keeps money safe for transactions, an FD locks money for a fixed term at assured interest, and a loan is borrowed bank money you repay with interest. Your credit score is your repayment reputation — a good score means cheaper loans. UPI, NEFT and IMPS are ways to send money, differing in speed and limits." + note
+        }
+        return "Sir, finance at its core is handling money: earning, saving, investing, and understanding risk. The usual sensible order is an emergency fund first (3-6 months of expenses), then insurance, then long-term investing. Say the word — banking, stock market or mutual funds — and I will explain that part in detail." + note
+    }
+
+    /// Random discussion back-and-forth: conversational, claims vs
+    /// evidence labelled, always ends with a question back to Jay.
+    /// Factual/latest turns self-search first; opinions stay chat.
+    func discussionAnswer(topic: String, utterance: String,
+                          hindi: Bool, turn: Int) async -> BrainAnswer {
+        let q = utterance.lowercased()
+        let factual = ["latest", "news", "khabar", "sach kya", "proof",
+                       "evidence", "saboot", "verify", "kitna", "kitne",
+                       "how many", "how big", "kab hua", "when did"]
+        let followUpsHI = [
+            "Tumhe isme sabse ajeeb baat kya lagti hai, sir?",
+            "Agar ye sach hota, to duniya me kya badal jata?",
+            "Tum claim wale side pe ho ya evidence wale, sir?",
+            "Isi topic pe aur gehra jayein, ya topic badlein?"
+        ]
+        let followUpsEN = [
+            "What strikes you as the strangest part of this, sir?",
+            "If this were true, what would change in the world?",
+            "Are you on the claim side or the evidence side, sir?",
+            "Shall we go deeper on this topic, or switch topics?"
+        ]
+        let followUp = (hindi ? followUpsHI : followUpsEN)[turn % 4]
+        if factual.contains(where: { q.contains($0) }) {
+            var answer = await searchAnswer(
+                topic: "\(topic) \(utterance)", question: utterance,
+                hindi: hindi)
+            answer.text += "\n\n" + followUp
+            return answer
+        }
+        // Local brain conversational turn when available.
+        local.refreshStatus()
+        if local.status == .running || local.status == .ready {
+            let prompt = hindi
+                ? "Random discussion chal raha hai, topic: \(topic). Jay ne kaha: \"\(utterance)\". Hinglish me dost ki tarah jawab do, 4-6 lines. Conspiracy/astrology ho to claim aur evidence alag rakho, unverified ko unverified bolo. Aakhir me ek sawaal Jay se poochho."
+                : "A random discussion is going on, topic: \(topic). Jay said: \"\(utterance)\". Reply like a friend in English, 4-6 lines. For conspiracy or astrology keep claims and evidence separate and label unverified as unverified. End with one question back to Jay."
+            let answer = await localAnswer(
+                question: prompt, expert: .general, liveContext: nil,
+                citations: [], hindi: hindi)
+            if !answer.offerMuse { return answer }
+        }
+        // Deterministic conversational fallback — never a dead end.
+        let openersHI = [
+            "Interesting point, sir. Meri taraf se itna pakka hai: jo evidence se sabit hai wahi fact hai, baaki sochne ka maza hai.",
+            "Ha, ye wala angle sochne layak hai. Claim apni jagah, evidence apni jagah — dono ko alag rakh ke hi maza aata hai.",
+            "Sahi pakde ho, sir. Yahi wo jagah hai jahan kahani aur sach alag hone lagte hain."
+        ]
+        let openersEN = [
+            "Interesting point, sir. From my side this much is certain: what evidence proves is fact, the rest is the fun of thinking.",
+            "That angle is worth chewing on. The claim has its place, the evidence has its place — keeping them separate is where the fun is.",
+            "You have put your finger on it, sir. This is exactly where the story and the truth start to part ways."
+        ]
+        let opener = (hindi ? openersHI : openersEN)[turn % 3]
+        return BrainAnswer(text: opener + " " + followUp,
+                           layer: .utility, confidence: 0.6)
     }
 
     /// One useful AI/tech line for the daily briefing, or nil when
