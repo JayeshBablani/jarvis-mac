@@ -175,7 +175,11 @@ final class WorkflowEngine: ObservableObject {
     var newsProvider: WorkflowLineProvider?
     var trendsProvider: WorkflowLineProvider?
 
-    private let eventStore = EKEventStore()
+    /// v0.9.5: var, recreated on refresh — a long-lived store can
+    /// keep reporting the grant state from launch even after Jay
+    /// enables full access in System Settings.
+    private var eventStore = EKEventStore()
+    private var accessObservers: [NSObjectProtocol] = []
     private let defaults: UserDefaults
     private let learning: LearningStore
 
@@ -248,6 +252,21 @@ final class WorkflowEngine: ObservableObject {
         self.morningBriefingHour = hour ?? 8
         self.morningBriefingMinute = minute ?? 0
         refreshAccessStates()
+        // v0.9.5 LIVE STATUS: re-read grants when the app becomes
+        // active (Jay returns from System Settings) and whenever
+        // EventKit reports a change, so the UI never says
+        // "not permitted" while Settings shows full access.
+        let center = NotificationCenter.default
+        accessObservers.append(center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshAccessStates() }
+        })
+        accessObservers.append(center.addObserver(
+            forName: .EKEventStoreChanged,
+            object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshAccessStates() }
+        })
     }
 
     // MARK: Permissions (EventKit + notifications)
@@ -264,6 +283,9 @@ final class WorkflowEngine: ObservableObject {
     }
 
     func refreshAccessStates() {
+        // Fresh store each refresh: picks up grants made in
+        // System Settings while Jarvis was already running.
+        eventStore = EKEventStore()
         calendarAccess = Self.accessState(for: .event)
         remindersAccess = Self.accessState(for: .reminder)
     }
@@ -271,6 +293,12 @@ final class WorkflowEngine: ObservableObject {
     /// Full-access requests (macOS 14+). Requires the Info.plist usage
     /// keys noted at the top of this file.
     func requestCalendarAccess() async {
+        refreshAccessStates()
+        if calendarAccess == .granted {
+            statusLine = "Calendar access already granted hai, sir."
+            await refreshCalendar()
+            return
+        }
         do {
             let granted = try await eventStore.requestFullAccessToEvents()
             refreshAccessStates()
@@ -284,6 +312,12 @@ final class WorkflowEngine: ObservableObject {
     }
 
     func requestRemindersAccess() async {
+        refreshAccessStates()
+        if remindersAccess == .granted {
+            statusLine = "Reminders access already granted hai, sir."
+            await refreshTasks()
+            return
+        }
         do {
             let granted = try await eventStore.requestFullAccessToReminders()
             refreshAccessStates()
@@ -557,6 +591,7 @@ final class WorkflowEngine: ObservableObject {
     /// Composes the call-sheet briefing from real local data plus
     /// injected live lines. Missing providers are reported, never faked.
     func composeBriefing() async {
+        refreshAccessStates()
         isWorking = true
         defer { isWorking = false }
         if calendarAccess == .granted { await refreshCalendar(days: 2) }
@@ -575,6 +610,7 @@ final class WorkflowEngine: ObservableObject {
         lines.append("")
 
         lines.append("CALENDAR (aaj)")
+        refreshAccessStates()
         if calendarAccess != .granted {
             lines.append("- Calendar access nahi hai — permission doge to schedule yahan aayega.")
         } else if todaysCalendarItems().isEmpty {

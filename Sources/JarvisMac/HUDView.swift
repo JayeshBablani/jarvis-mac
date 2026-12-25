@@ -259,6 +259,11 @@ struct HUDView: View {
         // Next-event panel: re-read the calendar every 2 min (120 ticks),
         // but only if Jay already granted access in Workflow — never
         // prompt from here.
+        // v0.9.5: re-read grant status live (Settings may have
+        // changed while running), then calendar if granted.
+        if forceProbe || tickCount % 30 == 0 {
+            workflow.refreshAccessStates()
+        }
         if (forceProbe || tickCount % 120 == 0) && workflow.calendarAccess == .granted {
             Task { @MainActor in await workflow.refreshCalendar() }
         }

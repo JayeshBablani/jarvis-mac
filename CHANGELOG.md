@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.5 (build 25) — Random search, language match, sleep instant, calendar status (2026-12-25)
+- RANDOM SEARCH: "fetch the latest news on the movie King", "search X", "X ke baare me batao" — Jarvis searches itself (web + Wikipedia + RSS via Brain) and reports on the HUD; browser search opens automatically only if the fetch comes back empty. Never "say tell me news" or "open Chrome first". Topic news is a topic search, never the generic briefing. Unknown search/question commands route to Brain search, not help text.
+- CAPABILITY QUESTIONS: "how equipped are you in editing / how much editing do you know" (also acting/camera/script) answered honestly in conversation, limits included.
+- LANGUAGE MATCH: English in -> fully English spoken + written reply; Hindi/Hinglish in -> Hinglish. Weather/news/trending/search reports are single-language (half-English half-Hinglish weather fixed); local model gets a strict language instruction. One constant voice unchanged.
+- SLEEP/LOCK INSTANT: no confirmation, no Touch ID. Touch ID remains for delete/shutdown/restart/send only.
+- AUTO BROWSER: search/look-up commands fetch themselves; browser opens automatically when needed, Jay is never told to open Chrome first.
+- CALENDAR/REMINDERS STATUS: grant state re-read live (fresh EKEventStore on refresh, app-activation + EKEventStoreChanged observers, HUD periodic re-read) so the UI matches System Settings full access instead of stale "not permitted".
+
 ## 0.9.4 (build 24) — Wake+command one breath, no Studios hijack (2026-12-24)
 - WAKE+COMMAND LOST FIXED: "Jarvis do this do that for me" only got "yes sir" and the command was deleted except the tail. Root causes: spoken ack fired after 300ms (before ASR partials delivered command words) and restarted recognition mid-command; echo gate then discarded the command spoken over the ack; finalise re-acked; "...for me" tail was held as a fragment and expired silently. Now ack waits 850ms, never restarts recognition from a partial, command over/after ack cuts the ack and routes, no double ack, complete commands never fragment-held.
 - NO STUDIOS HIJACK EVER: search/verify/research/learn/edit/photo/workflow/asset commands run in background and report on HUD. Studios opens only on explicit "studios kholo / open studios" (setup/edit-studio explicit phrases unchanged). "HUD par wapas" returns; returning to HUD closes the Studios sheet hands-free.

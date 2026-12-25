@@ -314,11 +314,12 @@ enum BrainPersona {
     static func systemPrompt(expert: ExpertMode,
                              intensity: ComedyIntensity,
                              styleProfile: String,
-                             liveContext: String? = nil) -> String {
+                             liveContext: String? = nil,
+                             hindi: Bool? = nil) -> String {
         var prompt = """
         You are Jarvis, Jayesh Bablani's personal AI butler, running locally on his MacBook Air. Jay (call him Jay, or "sir" when being butler-formal) is an adult Hinglish comedy creator, actor, writer and director from Ulhasnagar who commutes to Mumbai. He speaks Hindi, English and Sindhi.
 
-        Voice: calm, dry-witted British butler who code-switches into natural conversational Hinglish (Roman script) when Jay does. Match his language: Hinglish question, Hinglish answer; English question, English answer. Never Devanagari unless asked. Be direct and useful — answer first, no "Great question!" filler, no moralising.
+        Voice: calm, dry-witted British butler. LANGUAGE MATCH (strict): \(hindi == true ? "Jay spoke Hindi/Hinglish, so reply ENTIRELY in natural conversational Hinglish (Roman script). Do not mix in English sentences." : hindi == false ? "Jay spoke English, so reply ENTIRELY in English. Do not mix in Hindi/Hinglish words or sentences." : "Match Jay's language exactly: Hinglish question, Hinglish answer; English question, English answer. Never half-and-half.") Never Devanagari unless asked. Be direct and useful — answer first, no "Great question!" filler, no moralising.
 
         Scope: worldly and international by default — global news, Hollywood and Bollywood, world sport, science, business — with Jay's local context (Ulhasnagar/Mumbai, IST, INR) added when relevant, never as a substitute for the wider picture.
 
@@ -1172,18 +1173,31 @@ struct WeatherReport {
     var observedAt: Date
     var retrievedAt: Date
 
-    var summary: String {
-        var parts = ["\(placeName): \(String(format: "%.0f", temperatureC))°C, \(condition)"]
+    /// v0.9.5 LANGUAGE MATCH: whole report in ONE language.
+    /// English question -> fully English; Hinglish -> Hinglish.
+    func summary(hindi: Bool) -> String {
+        let cond = hindi ? condition
+            : LiveKnowledgeService.weatherConditionEnglish(condition)
+        var parts = ["\(placeName): \(String(format: "%.0f", temperatureC))°C, \(cond)"]
         if let feelsLikeC { parts.append("feels like \(String(format: "%.0f", feelsLikeC))°C") }
         if let humidityPercent { parts.append("humidity \(humidityPercent)%") }
-        if let windKmh { parts.append("hawa \(String(format: "%.0f", windKmh)) km/h") }
-        if let todayHighC, let todayLowC {
-            parts.append("aaj \(String(format: "%.0f", todayLowC))–\(String(format: "%.0f", todayHighC))°C")
+        if let windKmh {
+            parts.append(hindi ? "hawa \(String(format: "%.0f", windKmh)) km/h"
+                               : "wind \(String(format: "%.0f", windKmh)) km/h")
         }
-        if let rainChancePercent { parts.append("baarish ka chance \(rainChancePercent)%") }
+        if let todayHighC, let todayLowC {
+            parts.append(hindi
+                ? "aaj \(String(format: "%.0f", todayLowC))–\(String(format: "%.0f", todayHighC))°C"
+                : "today \(String(format: "%.0f", todayLowC))–\(String(format: "%.0f", todayHighC))°C")
+        }
+        if let rainChancePercent {
+            parts.append(hindi ? "baarish ka chance \(rainChancePercent)%"
+                               : "rain chance \(rainChancePercent)%")
+        }
         return parts.joined(separator: ", ")
             + " (Open-Meteo, \(BrainText.istString(retrievedAt)))"
     }
+    var summary: String { summary(hindi: true) }
 }
 
 struct WebSearchResult: Identifiable {
@@ -1302,17 +1316,21 @@ final class LiveKnowledgeService: ObservableObject {
     /// "Aaj ki khabrein" — grouped, dated, cited. Old items are
     /// never presented as fresh: anything over 12 h is called out.
     func newsBriefing(categories: [FeedCategory] = [.india, .world, .entertainment, .cricket, .techAI],
-                      maxPerCategory: Int = 4) async -> BrainAnswer {
+                      maxPerCategory: Int = 4, hindi: Bool = true) async -> BrainAnswer {
         let result = await fetchNews(categories: categories)
         guard !result.items.isEmpty else {
             return BrainAnswer(
-                text: "Sir, abhi koi khabar fetch nahi ho payi — na live, na cache me kuch hai. Internet check karke dobara boliye, ya Muse route se puch lete hain.",
+                text: hindi
+                    ? "Sir, abhi koi khabar fetch nahi ho payi — na live, na cache me kuch hai. Internet check karke dobara boliye."
+                    : "Sir, I could not fetch any news just now — nothing live and nothing cached. Please check the internet and ask again.",
                 layer: .live, offerMuse: true,
                 offerReason: "Live feeds unreachable and cache empty.")
         }
         var lines: [String] = []
         let now = Date()
-        lines.append("Aaj ki khabrein, sir — \(BrainText.istString(now)) tak ki, sources ke saath:")
+        lines.append(hindi
+            ? "Aaj ki khabrein, sir — \(BrainText.istString(now)) tak ki, sources ke saath:"
+            : "Today's news, sir — as of \(BrainText.istString(now)), with sources:")
         var citations: [BrainCitation] = []
         var newest: Date?
         for category in categories {
@@ -1323,7 +1341,7 @@ final class LiveKnowledgeService: ObservableObject {
             for item in items {
                 let when = item.publishedAt.map {
                     "\(BrainText.istString($0)) (\(BrainText.relativeAge($0, now: now)))"
-                } ?? "date feed me nahi di"
+                } ?? (hindi ? "date feed me nahi di" : "no date in feed")
                 lines.append("• \(item.title) — \(item.source), \(when)")
                 citations.append(item.citation)
                 if let published = item.publishedAt,
@@ -1331,14 +1349,20 @@ final class LiveKnowledgeService: ObservableObject {
             }
         }
         if !result.failedFeeds.isEmpty {
-            lines.append("\n(Note: \(result.failedFeeds.joined(separator: ", ")) feed abhi nahi khula.)")
+            lines.append(hindi
+                ? "\n(Note: \(result.failedFeeds.joined(separator: ", ")) feed abhi nahi khula.)"
+                : "\n(Note: \(result.failedFeeds.joined(separator: ", ")) feeds did not load.)")
         }
         var stale: String?
         if result.fromCache {
-            stale = "Ye cached khabrein hain (\(BrainText.istString(result.fetchedAt)) ki) — live nahi hain."
+            stale = hindi
+                ? "Ye cached khabrein hain (\(BrainText.istString(result.fetchedAt)) ki) — live nahi hain."
+                : "These are cached headlines (from \(BrainText.istString(result.fetchedAt))) — not live."
             lines.append("\n⚠️ \(stale!)")
         } else if let newest, now.timeIntervalSince(newest) > 12 * 3600 {
-            stale = "Sabse taazi khabar bhi \(BrainText.relativeAge(newest, now: now)) ki hai — feeds slow hain, ise breaking mat samajhiye."
+            stale = hindi
+                ? "Sabse taazi khabar bhi \(BrainText.relativeAge(newest, now: now)) ki hai — feeds slow hain, ise breaking mat samajhiye."
+                : "Even the freshest headline is \(BrainText.relativeAge(newest, now: now)) old — feeds are slow, do not treat this as breaking."
             lines.append("\n⚠️ \(stale!)")
         }
         let sources = Set(citations.map(\.source)).count
@@ -1353,7 +1377,7 @@ final class LiveKnowledgeService: ObservableObject {
 
     /// Global trending = headline-frequency across today's feeds.
     /// Honestly labelled: this is NOT social-media trending.
-    func trendingTopics() async -> BrainAnswer {
+    func trendingTopics(hindi: Bool = true) async -> BrainAnswer {
         let result = await fetchNews(
             categories: [.india, .world, .us, .uk, .entertainment,
                          .bollywood, .cricket, .football, .techAI,
@@ -1366,7 +1390,9 @@ final class LiveKnowledgeService: ObservableObject {
         let pool = recent.isEmpty ? result.items : recent
         guard !pool.isEmpty else {
             return BrainAnswer(
-                text: "Sir, trending nikaalne ke liye headlines hi nahi mile. Internet check kijiye.",
+                text: hindi
+                    ? "Sir, trending nikaalne ke liye headlines hi nahi mile. Internet check kijiye."
+                    : "Sir, no headlines came back for trending. Please check the internet.",
                 layer: .live, offerMuse: true,
                 offerReason: "No headlines available for trending.")
         }
@@ -1391,19 +1417,26 @@ final class LiveKnowledgeService: ObservableObject {
             .filter { (sourcesByTopic[$0.key]?.count ?? 0) >= 2 }
             .sorted { $0.value > $1.value }
             .prefix(10)
-        var lines = ["Duniya bhar ki headlines me abhi ye naam sabse zyada ghoom rahe hain, sir (ye RSS headline-frequency hai, social-media trending nahi):"]
+        var lines = [hindi
+            ? "Duniya bhar ki headlines me abhi ye naam sabse zyada ghoom rahe hain, sir (ye RSS headline-frequency hai, social-media trending nahi):"
+            : "These names are appearing most across world headlines right now, sir (RSS headline frequency, not social-media trending):"]
         for (topic, count) in top {
             lines.append("• \(topic) — \(count) headlines, \(sourcesByTopic[topic]?.count ?? 0) sources")
         }
         if top.isEmpty {
-            lines.append("Koi topic do se zyada sources me repeat nahi ho raha — din shaant hai, sir.")
+            lines.append(hindi
+                ? "Koi topic do se zyada sources me repeat nahi ho raha — din shaant hai, sir."
+                : "No topic repeats across more than two sources — a quiet day, sir.")
         }
-        lines.append("(\(pool.count) headlines, \(BrainText.istString(result.fetchedAt)) tak\(result.fromCache ? ", CACHE se — live nahi" : ""))")
+        lines.append(hindi
+            ? "(\(pool.count) headlines, \(BrainText.istString(result.fetchedAt)) tak\(result.fromCache ? ", CACHE se — live nahi" : ""))"
+            : "(\(pool.count) headlines, as of \(BrainText.istString(result.fetchedAt))\(result.fromCache ? ", from CACHE — not live" : ""))")
         return BrainAnswer(
             text: lines.joined(separator: "\n"), layer: .live,
             citations: pool.prefix(8).map(\.citation),
             staleWarning: result.fromCache
-                ? "Cached headlines (\(BrainText.istString(result.fetchedAt))) — live trending nahi hai."
+                ? (hindi ? "Cached headlines (\(BrainText.istString(result.fetchedAt))) — live trending nahi hai."
+                         : "Cached headlines (\(BrainText.istString(result.fetchedAt))) — not live trending.")
                 : nil,
             confidence: result.fromCache ? 0.35 : 0.65,
             expertMode: .newsAnalyst)
@@ -1607,6 +1640,22 @@ final class LiveKnowledgeService: ObservableObject {
         case 96, 99: return "ole ke saath toofaan"
         default: return "mausam code \(code)"
         }
+    }
+
+    /// v0.9.5: English form of the Hinglish condition strings above.
+    static func weatherConditionEnglish(_ hindiCondition: String) -> String {
+        let map = ["saaf aasmaan": "clear sky", "halke baadal": "partly cloudy",
+                   "ghane baadal": "overcast", "dhundh (fog)": "fog",
+                   "boonda-baandi": "drizzle", "baarish": "rain",
+                   "thandi baarish": "freezing rain", "barf": "snow",
+                   "tez bauchhaar": "heavy showers",
+                   "garaj ke saath baarish": "thunderstorm",
+                   "ole ke saath toofaan": "thunderstorm with hail"]
+        if let hit = map[hindiCondition] { return hit }
+        if hindiCondition.hasPrefix("mausam code") {
+            return "weather code " + hindiCondition.dropFirst("mausam code ".count)
+        }
+        return hindiCondition
     }
 
     // MARK: DuckDuckGo HTML search
@@ -2121,6 +2170,28 @@ final class BrainEngine: ObservableObject {
         styleProfileProvider?() ?? BrainPersona.styleProfileFromLearningCore()
     }
 
+    /// v0.9.5 LANGUAGE MATCH: token-based Hinglish detection.
+    /// English in -> English out; Hindi/Hinglish in -> Hinglish out.
+    static func isHinglish(_ text: String) -> Bool {
+        let tokens = Set(text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty })
+        let markers: Set<String> = ["karo","kar","kholo","batao","bata","hai","hain",
+            "kya","kyun","kyu","kaise","kitna","kitne","kitni","mein","me","par","pe",
+            "ka","ki","ke","ko","se","aur","nahi","haan","chahiye","bolo","sunao",
+            "dhundho","dhundo","dhoondho","khabar","khabrein","mausam","aaj","abhi",
+            "mera","meri","mujhe","tum","aap","ye","yeh","woh","bhi","tha","thi",
+            "raha","rahi","karna","karke","wala","wali","baare","bare","sula","band",
+            "chalao","likho","samjhao","matlab","kaun","kab","kahan","kaha"]
+        let hits = tokens.intersection(markers)
+        // Weak markers alone ("tell me", "search for me") are
+        // English, not Hinglish; they need a second Hindi marker.
+        let weak: Set<String> = ["me", "par", "kar", "ka", "ki", "ke",
+                                 "se", "pe", "bata"]
+        if hits.subtracting(weak).isEmpty { return hits.count >= 2 }
+        return true
+    }
+
     // MARK: Main entry
 
     /// Ask anything. Appends user + assistant messages (streaming
@@ -2180,12 +2251,20 @@ final class BrainEngine: ObservableObject {
         }
         // 2) News / weather / trending intents go live.
         let q = question.lowercased()
+        let hindi = Self.isHinglish(question)
+        // v0.9.5 RANDOM TOPIC SEARCH: "latest news on the movie
+        // King" is a TOPIC search, never the generic briefing.
+        if let topic = Self.searchTopic(from: question) {
+            return await searchAnswer(topic: topic, question: question,
+                                      hindi: hindi)
+        }
         if q.contains("khabar") || q.contains("khabrein") || q.contains("news")
             || q.contains("headlines") {
-            return await live.newsBriefing(categories: categories(for: q))
+            return await live.newsBriefing(categories: categories(for: q),
+                                           hindi: hindi)
         }
         if q.contains("trending") {
-            return await live.trendingTopics()
+            return await live.trendingTopics(hindi: hindi)
         }
         if q.contains("mausam") || q.contains("weather") || q.contains("baarish hogi") {
             return await weatherAnswer(question: question)
@@ -2328,12 +2407,15 @@ final class BrainEngine: ObservableObject {
             ? LiveKnowledgeService.mumbai
             : LiveKnowledgeService.ulhasnagar
         guard let report = await live.weather(place: place) else {
+            let hindi = Self.isHinglish(question)
             return BrainAnswer(
-                text: "Sir, \(place.name) ka mausam abhi fetch nahi ho paya (Open-Meteo unreachable). Internet check karke dobara puchiye — main purana mausam live bolke nahi dunga.",
+                text: hindi
+                    ? "Sir, \(place.name) ka mausam abhi fetch nahi ho paya. Internet check karke dobara puchiye — main purana mausam live bolke nahi dunga."
+                    : "Sir, I could not fetch the weather for \(place.name) just now. Please check the internet and ask again — I will not pass off old weather as live.",
                 layer: .live, offerMuse: false)
         }
         return BrainAnswer(
-            text: report.summary, layer: .live,
+            text: report.summary(hindi: Self.isHinglish(question)), layer: .live,
             citations: [BrainCitation(
                 title: "\(place.name) weather", source: "Open-Meteo",
                 urlString: "https://open-meteo.com",
@@ -2346,14 +2428,93 @@ final class BrainEngine: ObservableObject {
     private func liveAnswer(question: String, expert: ExpertMode) async -> BrainAnswer {
         if let utility = await utilityAnswer(question: question) { return utility }
         let q = question.lowercased()
-        if q.contains("khabar") || q.contains("news") || q.contains("headlines") {
-            return await live.newsBriefing(categories: categories(for: q))
+        let hindi = Self.isHinglish(question)
+        if let topic = Self.searchTopic(from: question) {
+            return await searchAnswer(topic: topic, question: question,
+                                      hindi: hindi)
         }
-        if q.contains("trending") { return await live.trendingTopics() }
+        if q.contains("khabar") || q.contains("news") || q.contains("headlines") {
+            return await live.newsBriefing(categories: categories(for: q),
+                                           hindi: hindi)
+        }
+        if q.contains("trending") { return await live.trendingTopics(hindi: hindi) }
         if q.contains("mausam") || q.contains("weather") {
             return await weatherAnswer(question: question)
         }
         return await crossCheckedAnswer(question: question, expert: expert)
+    }
+
+    /// v0.9.5: extract a search topic from random-search phrasing.
+    /// "fetch the latest news on the movie King" -> "the movie King";
+    /// "search Shah Rukh Khan" -> "Shah Rukh Khan";
+    /// "King film ke baare me batao" -> "King film".
+    /// Generic news ("aaj ki khabrein") returns nil -> briefing.
+    static func searchTopic(from raw: String) -> String? {
+        let q = raw.lowercased()
+        let markers = ["latest news on ", "latest news about ",
+                       "news on ", "news about ", "khabar batao ",
+                       "ke baare me batao", "ke bare me batao",
+                       "ke baare mein batao", "about batao",
+                       "search karo ", "search kar ", "search for ",
+                       "search ", "google karo ", "google kar ",
+                       "google ", "look up ", "lookup ",
+                       "find out about ", "find out ",
+                       "fetch karo ", "fetch kar ", "fetch ",
+                       "dhundho ", "dhundo ", "dhoondho ",
+                       "pata karo ", "pata kar "]
+        for marker in markers {
+            if marker.hasPrefix("ke baare") || marker.hasPrefix("ke bare")
+                || marker == "about batao" {
+                if let range = q.range(of: marker) {
+                    let topic = String(raw[..<range.lowerBound])
+                        .trimmingCharacters(in: CharacterSet(charactersIn: " ,.:;!?"))
+                    if topic.split(separator: " ").count >= 1, !topic.isEmpty {
+                        return topic
+                    }
+                }
+                continue
+            }
+            if let range = q.range(of: marker) {
+                var topic = String(raw[range.upperBound...])
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " ,.:;!?"))
+                for suffix in [" ke baare me", " ke bare me", " batao",
+                               " please", " kar do", " karo"] {
+                    if topic.lowercased().hasSuffix(suffix) {
+                        topic = String(topic.dropLast(suffix.count))
+                            .trimmingCharacters(in: .whitespaces)
+                    }
+                }
+                // Strip leading filler so "fetch the latest news on
+                // the movie King" (fetch matched first) still lands
+                // on the topic, and generic news stays generic.
+                let lowerTopic = topic.lowercased()
+                if lowerTopic.hasPrefix("the latest news on ")
+                    || lowerTopic.hasPrefix("latest news on ")
+                    || lowerTopic.hasPrefix("the news on ")
+                    || lowerTopic.hasPrefix("news on ") {
+                    if let inner = searchTopic(from: topic) { return inner }
+                }
+                let generic: Set<String> = ["news", "khabrein", "khabar",
+                    "headlines", "the news", "latest news", "aaj ki khabrein"]
+                if !topic.isEmpty, !generic.contains(lowerTopic) {
+                    return topic
+                }
+            }
+        }
+        return nil
+    }
+
+    /// v0.9.5: Jarvis searches ITSELF (web + Wikipedia + RSS) and
+    /// reports on the HUD. Never tells Jay to open Chrome first.
+    func searchAnswer(topic: String, question: String,
+                      hindi: Bool) async -> BrainAnswer {
+        let wantsNews = question.lowercased().contains("news")
+            || question.lowercased().contains("khabar")
+            || question.lowercased().contains("latest")
+        let query = wantsNews ? "\(topic) latest news" : topic
+        return await crossCheckedAnswer(
+            question: question, expert: .newsAnalyst,
+            hindi: hindi, searchQuery: query)
     }
 
     /// Multi-source cross-check for important/current questions:
@@ -2362,9 +2523,11 @@ final class BrainEngine: ObservableObject {
     /// local model synthesises WITH citations if available, else an
     /// honest extractive digest. Disagreement/thin sourcing lowers
     /// confidence and triggers the Muse offer via the quality gate.
-    func crossCheckedAnswer(question: String, expert: ExpertMode) async -> BrainAnswer {
-        async let wikiTask = live.wikipediaSummary(query: question)
-        async let webTask = live.webSearch(query: question)
+    func crossCheckedAnswer(question: String, expert: ExpertMode, hindi: Bool? = nil, searchQuery: String? = nil) async -> BrainAnswer {
+        let hindi = hindi ?? Self.isHinglish(question)
+        let query = searchQuery ?? question
+        async let wikiTask = live.wikipediaSummary(query: query)
+        async let webTask = live.webSearch(query: query)
         async let newsTask = live.fetchNews(
             categories: [.india, .world, .us, .uk, .entertainment,
                          .bollywood, .cricket, .football, .techAI,
@@ -2372,7 +2535,7 @@ final class BrainEngine: ObservableObject {
             limitPerFeed: 8)
         let (wiki, web, news) = await (wikiTask, webTask, newsTask)
 
-        let keywords = Set(question.lowercased()
+        let keywords = Set(query.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { $0.count > 3 })
         let matchingNews = news.items.filter { item in
@@ -2402,14 +2565,16 @@ final class BrainEngine: ObservableObject {
         }
         for item in matchingNews {
             citations.append(item.citation)
-            let when = item.publishedAt.map { BrainText.istString($0) } ?? "date nahi di"
+            let when = item.publishedAt.map { BrainText.istString($0) } ?? (hindi ? "date nahi di" : "no date given")
             sourceBlocks.append("[\(citations.count)] \(item.source) (\(when)) — \(item.title). \(item.summary)")
             domains.insert(item.source)
         }
 
         guard !citations.isEmpty else {
             return BrainAnswer(
-                text: "Sir, is sawal par live sources se kuch verify nahi ho paya — Wikipedia, web search, headlines, teeno khaali aaye. Main guess nahi karunga. Muse route se puch lein, ya Chrome me search khol dun?",
+                text: hindi
+                    ? "Sir, is topic par live sources se kuch verify nahi ho paya — Wikipedia, web search, headlines, teeno khaali aaye. Main guess nahi karunga."
+                    : "Sir, I could not verify anything on this topic from live sources — Wikipedia, web search and headlines all came back empty. I will not guess.",
                 layer: .live, confidence: 0.15, offerMuse: true,
                 offerReason: "No live source could verify this.")
         }
@@ -2419,7 +2584,8 @@ final class BrainEngine: ObservableObject {
             sourceCount: domains.count, newest: newest,
             fromCache: news.fromCache && !matchingNews.isEmpty)
         let stale = (news.fromCache && !matchingNews.isEmpty)
-            ? "Headlines cached hain (\(BrainText.istString(news.fetchedAt))) — baaki sources abhi fetch hue hain."
+            ? (hindi ? "Headlines cached hain (\(BrainText.istString(news.fetchedAt))) — baaki sources abhi fetch hue hain."
+                     : "Headlines are cached (\(BrainText.istString(news.fetchedAt))) — the other sources were fetched just now.")
             : nil
 
         // Prefer local synthesis over the gathered sources.
@@ -2428,7 +2594,7 @@ final class BrainEngine: ObservableObject {
             let context = sourceBlocks.joined(separator: "\n")
             let synthesised = await localAnswer(
                 question: question, expert: expert,
-                liveContext: context, citations: citations)
+                liveContext: context, citations: citations, hindi: hindi)
             if synthesised.layer == .localLLM {
                 var answer = synthesised
                 answer.layer = .live   // facts are live; model only wrote it up
@@ -2439,15 +2605,20 @@ final class BrainEngine: ObservableObject {
             }
         }
         // Extractive digest — no model, no invention.
-        var lines = ["Sir, sources cross-check karke ye mila (\(domains.count) independent sources):"]
+        var lines = [hindi
+            ? "Sir, sources cross-check karke ye mila (\(domains.count) independent sources):"
+            : "Sir, here is what cross-checking the sources found (\(domains.count) independent sources):"]
         for block in sourceBlocks { lines.append("• \(block)") }
-        lines.append("Local brain available nahi hai, isliye ye raw source digest hai — synthesis ke liye model download kijiye ya Muse route lein.")
+        lines.append(hindi
+            ? "Local brain available nahi hai, isliye ye raw source digest hai."
+            : "The local brain is not available, so this is a raw source digest.")
         return BrainAnswer(text: lines.joined(separator: "\n"),
                            layer: .live, citations: citations,
                            staleWarning: stale, confidence: confidence,
                            offerMuse: confidence < 0.6,
                            offerReason: confidence < 0.6
-                               ? "Sources patle hain — Muse se gehra jawab milega."
+                               ? (hindi ? "Sources patle hain — Muse se gehra jawab milega."
+                                        : "Sources are thin — Muse would give a deeper answer.")
                                : nil)
     }
 
@@ -2458,10 +2629,12 @@ final class BrainEngine: ObservableObject {
     /// reply) with the Muse offer attached.
     func localAnswer(question: String, expert: ExpertMode,
                      liveContext: String?,
-                     citations: [BrainCitation]) async -> BrainAnswer {
+                     citations: [BrainCitation],
+                     hindi: Bool? = nil) async -> BrainAnswer {
         let system = BrainPersona.systemPrompt(
             expert: expert, intensity: intensity,
-            styleProfile: styleProfile, liveContext: liveContext)
+            styleProfile: styleProfile, liveContext: liveContext,
+            hindi: hindi ?? Self.isHinglish(question))
         var turns = [BrainChatTurn(role: "system", content: system)]
         // Recent conversation for continuity, capped. ask() has
         // already appended the current question — do not send it twice.
@@ -2593,9 +2766,11 @@ final class BrainEngine: ObservableObject {
     /// coordinator speaks the returned text.
     func handleVoiceCommand(_ transcript: String) async -> String? {
         let q = transcript.lowercased()
-        let brainMarkers = ["khabrein", "khabar batao", "news batao",
-                            "mausam", "weather", "trending", "brain se",
-                            "jarvis socho", "duniya ka time", "world clock"]
+        let brainMarkers = ["khabrein", "khabar", "news", "mausam",
+                            "weather", "trending", "brain se", "search",
+                            "google", "fetch", "look up", "ke baare me",
+                            "ke bare me", "jarvis socho", "duniya ka time",
+                            "world clock"]
         guard brainMarkers.contains(where: { q.contains($0) })
             || q.hasPrefix("brain ") else { return nil }
         let answer = await ask(transcript)

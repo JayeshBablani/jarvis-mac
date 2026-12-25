@@ -10,7 +10,7 @@ import AppKit
 //
 // Allowlist intent router: voice text can only reach the fixed intents
 // below. There is no path from a transcript to an arbitrary shell command.
-// Dangerous actions (sleep / shutdown / restart, cache clearing) go
+// Dangerous actions (shutdown / restart, cache clearing, deletion) go
 // through AppState.pendingConfirmation and need a spoken or tapped
 // yes/no. Deletions are never done by name from voice; the health module
 // lists files and Jay confirms there (Trash-only on its side).
@@ -320,15 +320,11 @@ final class CommandRouter {
             }
             return
         }
-        if hasWord(cmd, "sleep") || cmd.contains("mac ko sula") || cmd.contains("sula do mac") {
-            requestConfirmation(
-                title: "Sleep Mac",
-                detail: "The Mac will go to sleep immediately.",
-                prompt: hindi ? "Sir, Mac ko sula dun? Haan ya nahi?"
-                              : "Sir, shall I put the Mac to sleep? Yes or no?"
-            ) { [weak self] in
-                self?.say(SystemControl.sleepMac())
-            }
+        // v0.9.5 SLEEP/LOCK ARE BASIC: automatic, no confirmation,
+        // no Touch ID. Touch ID stays for delete/shutdown/restart/send.
+        if hasWord(cmd, "sleep") || cmd.contains("mac ko sula") || cmd.contains("sula do mac")
+            || cmd.contains("put my macbook to sleep") || cmd.contains("put the mac to sleep") {
+            say(SystemControl.sleepMac())
             return
         }
         if cmd.contains("lock") {
@@ -465,7 +461,48 @@ final class CommandRouter {
             say(reply)
             return
         }
-        if cmd.contains("khabrein") || cmd.contains("news batao")
+        // v0.9.5 CAPABILITY QUESTIONS: "how equipped are you in
+        // editing / how much editing do you know" -> honest answer.
+        if let reply = capabilityAnswer(cmd: cmd, hindi: hindi) {
+            say(reply)
+            return
+        }
+
+        // v0.9.5 RANDOM SEARCH + AUTO BROWSER: any topic search
+        // Jarvis does ITSELF (Brain web/RSS fetch, browser opened
+        // automatically only if fetch comes back empty) and reports
+        // on the HUD. Never "open Chrome first / say tell me news".
+        // Asset/music/YouTube searches keep their scout path below.
+        if let topic = BrainEngine.searchTopic(from: original),
+           !cmd.contains("sfx"), !cmd.contains("music"),
+           !cmd.contains("sound"), !cmd.contains("youtube") {
+            state.hudMode = .command
+            say(hindi ? "Sir, \(topic) par khud search karke la raha hoon."
+                      : "Searching for \(topic) myself, sir. One moment.")
+            Task { [weak self] in
+                let answer = await BrainEngine.shared.searchAnswer(
+                    topic: topic, question: original, hindi: hindi)
+                guard let self else { return }
+                if answer.citations.isEmpty {
+                    // Fetch empty -> open the browser search MYSELF.
+                    var components = URLComponents(
+                        string: "https://www.google.com/search")!
+                    components.queryItems = [
+                        URLQueryItem(name: "q", value: topic)]
+                    if let url = components.url {
+                        _ = SystemControl.openURL(url, inChrome: true)
+                    }
+                    self.say(String(answer.text.prefix(600)) + (hindi
+                        ? " Maine browser me search khol bhi diya hai, sir."
+                        : " I have also opened the search in the browser for you, sir."))
+                } else {
+                    self.say(String(answer.text.prefix(900)))
+                }
+            }
+            return
+        }
+
+        if cmd.contains("khabrein") || cmd.contains("news")
             || cmd.contains("mausam") || cmd.contains("weather")
             || cmd.contains("trending") || cmd.contains("brain se")
             || cmd.hasPrefix("brain ") {
@@ -1102,11 +1139,11 @@ final class CommandRouter {
     /// unknown questions. Speaks an ack first, then the answer.
     private func askBrain(_ original: String, hindi: Bool) {
         state.hudMode = .command  // v0.9.3 stay on HUD
-        say(hindi ? "Ek minute, sir. Soch ke batata hoon."
-                  : "One moment, sir. Thinking.")
+        say(hindi ? "Ek minute, sir. Khud dekh ke batata hoon."
+                  : "One moment, sir. Checking that myself.")
         Task { [weak self] in
             let answer = await BrainEngine.shared.ask(original)
-            self?.say(String(answer.text.prefix(600)))
+            self?.say(String(answer.text.prefix(900)))
         }
     }
 
@@ -1131,7 +1168,11 @@ final class CommandRouter {
                                "matlab", "meaning"]
         let isQuestion = questionMarkers.contains { cmd.contains($0) }
         let wordCount = cmd.split(whereSeparator: { $0.isWhitespace }).count
-        if brainAvailable() && (isQuestion || wordCount >= 4) {
+        // v0.9.5: search/question unknowns go to Brain search
+        // itself (live web/RSS), never help text. Brain availability
+        // of the LOCAL model no longer gates live search.
+        if isQuestion || wordCount >= 3
+            || BrainEngine.searchTopic(from: original) != nil {
             askBrain(original, hindi: hindi)
             return
         }
@@ -1139,13 +1180,13 @@ final class CommandRouter {
         let variants: [String]
         if hindi {
             variants = [
-                "Samjha nahi, sir. Ek baar aur boliye — jaise, Chrome kholo.",
-                "Sir, ye pakad nahi paya. Chhota karke boliye, jaise, khabar sunao."
+                "Samjha nahi, sir. Ek baar aur boliye.",
+                "Sir, ye pakad nahi paya. Thoda aur saaf boliye."
             ]
         } else {
             variants = [
-                "Did not catch that, sir. Once more — try, open Chrome.",
-                "Unclear, sir. Shorter helps — try, tell me the news."
+                "Did not catch that, sir. Once more, please.",
+                "Unclear, sir. Please say that again."
             ]
         }
         var reply = variants[unknownVariantIndex % variants.count]
@@ -1684,9 +1725,9 @@ final class CommandRouter {
             return "I open and close apps, control Wi-Fi, volume and screenshots, report battery, storage and health, type dictation, and relay tasks to Muse or your simulator. Dangerous actions still need your confirmation. Even I have limits. Yours."
         }
         if hindi {
-            return "Sir, main apps khol aur band kar sakta hoon, wifi, volume aur screenshot sambhal sakta hoon, battery, storage aur health bata sakta hoon, dictation type kar sakta hoon, aur Muse ya simulator ko command bhej sakta hoon. Main seekhta bhi hoon — 'kya seekha' boliye — aur reference video se edit style seekh kar plan bana sakta hoon aur timeline Final Cut/DaVinci me, photo Photos/editor me khol sakta hoon — edit/export wahi apps me hoga, Chrome me licensed SFX aur music khud dhundh kar download kar sakta hoon, aur final approve karne par faltu downloads saaf kar deta hoon. Shutdown jaise kaam pehle aapse confirm karunga."
+            return "Sir, main apps khol aur band kar sakta hoon, wifi, volume aur screenshot sambhal sakta hoon, battery, storage aur health bata sakta hoon, dictation type kar sakta hoon, aur Muse ya simulator ko command bhej sakta hoon. Main seekhta bhi hoon — 'kya seekha' boliye — aur reference video se edit style seekh kar plan bana sakta hoon aur timeline Final Cut/DaVinci me, photo Photos/editor me khol sakta hoon — edit/export wahi apps me hoga, Chrome me licensed SFX aur music khud dhundh kar download kar sakta hoon, aur final approve karne par faltu downloads saaf kar deta hoon. Sleep/lock turant ho jayega; shutdown aur delete pehle confirm aur Touch ID mangega."
         }
-        return "Sir, I can open and close apps, handle Wi-Fi, volume, brightness and screenshots, report battery, storage, largest files and overall health, type dictation, relay tasks to Muse or your simulator, learn your patterns and aliases, study a reference video, plan the edit, and open the timeline in Final Cut/DaVinci and photos in Photos/your editor — editing and export happen in those apps, fetch licensed SFX and music by myself in Chrome, and clean up unneeded downloads once you approve the final. Shutdown, restart and sleep always ask for your confirmation first."
+        return "Sir, I can open and close apps, handle Wi-Fi, volume, brightness and screenshots, report battery, storage, largest files and overall health, type dictation, relay tasks to Muse or your simulator, learn your patterns and aliases, study a reference video, plan the edit, and open the timeline in Final Cut/DaVinci and photos in Photos/your editor — editing and export happen in those apps, fetch licensed SFX and music by myself in Chrome, and clean up unneeded downloads once you approve the final. Sleep and lock happen instantly; shutdown, restart and deletions ask for confirmation and Touch ID first."
     }
 
     private func opener(hindi: Bool) -> String {
@@ -1724,13 +1765,53 @@ final class CommandRouter {
         return text
     }
 
+    /// v0.9.5 LANGUAGE MATCH: token-based, shared with Brain so
+    /// spoken + written reply language always matches Jay's.
     private func isHinglish(_ cmd: String) -> Bool {
-        let markers = ["kholo", "karo", "band", "batao", "kitna", "kitne", "kyun",
-                       "kyu", "likho", "chalu", "bade", "purani", "haan", "nahi",
-                       "chup", "baje", "sula", "dhoondh", "mein", "ko bolo",
-                       "saaf", "kachra", "sunao", "chalao", "bacha", "bolo",
-                       "awaaz", "awaz", "faltu"]
-        return markers.contains { cmd.contains($0) }
+        BrainEngine.isHinglish(cmd)
+    }
+
+    /// v0.9.5 capability questions, answered honestly per topic.
+    private func capabilityAnswer(cmd: String, hindi: Bool) -> String? {
+        let asksCapability = cmd.contains("how equipped")
+            || cmd.contains("how much") && (cmd.contains("know") || cmd.contains("editing"))
+            || cmd.contains("how good are you") || cmd.contains("how well do you know")
+            || cmd.contains("kitna aata") || cmd.contains("kitni aati")
+            || cmd.contains("kitna jaante") || cmd.contains("kitna jante")
+            || cmd.contains("tumhe kitna") || cmd.contains("aapko kitna")
+            || cmd.contains("what do you know about")
+            || cmd.contains("your expertise") || cmd.contains("expertise in")
+        guard asksCapability else { return nil }
+        let topic: String
+        let detailEN: String
+        let detailHI: String
+        if cmd.contains("edit") || cmd.contains("colour") || cmd.contains("color")
+            || cmd.contains("grading") || cmd.contains("cut") {
+            topic = "editing"
+            detailEN = "I know the craft well enough to plan and teach it: cut types (J/L, match, smash, jump), pacing and retention structure, Murch's Rule of Six, colour correction vs grading, HSL, LUTs and scopes. I can study a reference video, build the edit plan and open the timeline in Final Cut or DaVinci — the actual cutting and export happen in those apps, by design. What I cannot do is watch your timeline frame by frame like a human editor, so your eye stays the final judge."
+            detailHI = "Editing ka craft mujhe achhe se aata hai — plan aur sikhane ke liye: cut types (J/L, match, smash, jump), pacing aur retention structure, Murch ka Rule of Six, colour correction vs grading, HSL, LUTs aur scopes. Reference video study karke edit plan bana sakta hoon aur timeline Final Cut ya DaVinci me khol sakta hoon — asal cutting aur export wahi apps me hota hai. Frame-by-frame human editor ki tarah timeline dekhna mere bas ka nahi, final judge aapki aankh hi rahegi."
+        } else if cmd.contains("acting") || cmd.contains("actor")
+            || cmd.contains("emotion") {
+            topic = "acting"
+            detailEN = "I can teach and rehearse acting with you: Navarasa and Ekman's basic emotions, Stanislavski, Meisner repetition (I can be your voice partner), Adler, Hagen and Chekhov, plus camera acting and comedy timing. I cannot see your face or body, so physical feedback still needs a human eye or your own recording review."
+            detailHI = "Acting main aapko sikha aur rehearse kara sakta hoon: Navarasa aur Ekman ke basic emotions, Stanislavski, Meisner repetition (main voice partner ban sakta hoon), Adler, Hagen, Chekhov, saath me camera acting aur comedy timing. Aapka face ya body main dekh nahi sakta, isliye physical feedback ke liye human eye ya apni recording review chahiye hogi."
+        } else if cmd.contains("camera") || cmd.contains("shot")
+            || cmd.contains("angle") {
+            topic = "camera"
+            detailEN = "I know shot sizes, angles, movement, the 180-degree rule, coverage and basic lighting, and I can plan a shoot-day shot list with you. I cannot operate the camera itself."
+            detailHI = "Shot sizes, angles, movement, 180-degree rule, coverage aur basic lighting mujhe aata hai, aur shoot-day ki shot list aapke saath plan kar sakta hoon. Camera khud operate nahi kar sakta."
+        } else if cmd.contains("script") || cmd.contains("writing")
+            || cmd.contains("story") {
+            topic = "scriptwriting"
+            detailEN = "Scriptwriting is a core strength: premise, want versus need, Save the Cat's fifteen beats scaled down to reels, comedy structure, mirrors and callbacks, and subtext. I write in your Hinglish voice and time scripts to length."
+            detailHI = "Scriptwriting meri core strength hai: premise, want versus need, Save the Cat ke fifteen beats reel size me, comedy structure, mirrors aur callbacks, aur subtext. Aapki Hinglish awaaz me likhta hoon aur script ko length par time karta hoon."
+        } else {
+            topic = "general"
+            detailEN = "I can help across editing, acting, camera, scriptwriting, live news and search, Mac control, workflow and learning your patterns — and I will say plainly where my limits are instead of bluffing."
+            detailHI = "Editing, acting, camera, scriptwriting, live news aur search, Mac control, workflow aur aapke patterns seekhne — in sab me madad kar sakta hoon, aur jahan limit hai wahan saaf bolunga, bluff nahi karunga."
+        }
+        _ = topic
+        return hindi ? "Sir, \(detailHI)" : "Sir, \(detailEN)"
     }
 
     private func hasWord(_ cmd: String, _ word: String) -> Bool {
