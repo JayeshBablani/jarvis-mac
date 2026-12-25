@@ -28,6 +28,21 @@ final class TrainingEngine {
 
     private var completed: Set<String> = []   // "moduleID:index"
     private var pendingQuiz: (module: TrainingModule, index: Int)?
+    // v0.9.6 proper teaching: ONE topic, short teach, then 4-5
+    // questions ONE BY ONE; advance only when Jay answers right.
+    private struct TeachQuestion { let prompt: String; let keywords: [String] }
+    private struct TeachSession {
+        var title: String
+        var teachText: String
+        var practice: String
+        var questions: [TeachQuestion]
+        var qIndex: Int = 0
+        var module: TrainingModule?
+        var lessonIndex: Int?
+        var hindi: Bool = true
+    }
+    private var teachSession: TeachSession?
+    var isTeaching: Bool { teachSession != nil }
     private var meisnerLine: String?
     private var meisnerRounds = 0
 
@@ -298,11 +313,98 @@ final class TrainingEngine {
         return nil
     }
 
+    private func significantWords(_ text: String) -> [String] {
+        let stop: Set<String> = ["hai","hain","aur","kya","kar","karo","mein","matlab","hota","hoti","sir","the","and","for","with","that","this","from","your","you","are","ek","do","se","par","pe","ka","ki","ke","ko","nahi","bhi","toh","jab","tab"]
+        var seen: [String] = []
+        for w in text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)
+        where w.count > 3 && !stop.contains(w) && !seen.contains(w) {
+            seen.append(w)
+            if seen.count >= 8 { break }
+        }
+        return seen
+    }
+
+    private func questions(title: String, teach: String, practice: String,
+                           quizQuestion: String, quizKeywords: [String],
+                           hindi: Bool) -> [TeachQuestion] {
+        let keys = significantWords(title + " " + teach)
+        if hindi {
+            return [
+                TeachQuestion(prompt: quizQuestion, keywords: quizKeywords),
+                TeachQuestion(prompt: "Sawaal 2: ab apne shabdon me samjhao — \(title) ka matlab kya hai?",
+                              keywords: Array(keys.prefix(6))),
+                TeachQuestion(prompt: "Sawaal 3: iska ek example do apne kaam se.",
+                              keywords: Array(keys.prefix(6))),
+                TeachQuestion(prompt: "Sawaal 4: practice me tum kya karoge? \(practice)",
+                              keywords: Array(significantWords(practice).prefix(6))),
+                TeachQuestion(prompt: "Aakhri sawaal: is topic ka sabse important point kya hai?",
+                              keywords: Array(keys.prefix(6))),
+            ]
+        }
+        return [
+            TeachQuestion(prompt: quizQuestion, keywords: quizKeywords),
+            TeachQuestion(prompt: "Question 2: explain in your own words — what does \(title) mean?",
+                          keywords: Array(keys.prefix(6))),
+            TeachQuestion(prompt: "Question 3: give one example from your own work.",
+                          keywords: Array(keys.prefix(6))),
+            TeachQuestion(prompt: "Question 4: what will you do in practice? \(practice)",
+                          keywords: Array(significantWords(practice).prefix(6))),
+            TeachQuestion(prompt: "Last question: what is the single most important point of this topic?",
+                          keywords: Array(keys.prefix(6))),
+        ]
+    }
+
+    private func startSession(_ session: TeachSession) -> String {
+        teachSession = session
+        pendingQuiz = nil
+        let intro = session.hindi
+            ? "Sir, ek hi topic karte hain: \(session.title). Dhyaan se suno, phir main 5 sawaal ek-ek karke poochhunga. Sahi jawab doge tabhi aage badhenge."
+            : "Sir, one topic only: \(session.title). Listen, then I will ask 5 questions one by one. We advance only when you answer right."
+        let first = session.questions.first?.prompt ?? ""
+        return intro + " " + session.teachText + " " + first
+    }
+
     private func teach(module: TrainingModule, index: Int) -> String {
         let lesson = module.lessons[index]
-        pendingQuiz = (module, index)
-        return "Sir, \(module.name) — lesson \(index + 1): \(lesson.title). "
-            + lesson.teach + " " + lesson.practice + " " + lesson.quizQuestion
+        return startSession(TeachSession(
+            title: "\(module.name) — \(lesson.title)",
+            teachText: lesson.teach, practice: lesson.practice,
+            questions: questions(title: lesson.title, teach: lesson.teach,
+                                 practice: lesson.practice,
+                                 quizQuestion: lesson.quizQuestion,
+                                 quizKeywords: lesson.quizKeywords, hindi: true),
+            module: module, lessonIndex: index, hindi: true))
+    }
+
+    /// Generic topic teaching (any subject Jay asks to learn):
+    /// content chunked short by caller, same 5-question gate.
+    func startGenericTeaching(topic: String, content: String, hindi: Bool) -> String {
+        let short = String(content.prefix(900))
+        return startSession(TeachSession(
+            title: topic, teachText: short,
+            practice: hindi ? "Is topic ko apne kaam me ek jagah use karke dekho."
+                            : "Use this topic once in your own work.",
+            questions: questions(
+                title: topic, teach: short,
+                practice: hindi ? "Is topic ko apne kaam me use karo." : "Use this topic in your work.",
+                quizQuestion: hindi ? "Sawaal 1: is topic ki sabse basic baat kya samjhi?"
+                                    : "Question 1: what is the most basic point you understood?",
+                quizKeywords: Array(significantWords(short).prefix(6)),
+                hindi: hindi),
+            module: nil, lessonIndex: nil, hindi: hindi))
+    }
+
+    private func answerIsRight(_ cmd: String, question: TeachQuestion) -> Bool {
+        let words = cmd.split(separator: " ")
+        guard words.count >= 2 else {
+            return question.keywords.contains { cmd.contains($0) }
+        }
+        if question.keywords.contains(where: { cmd.contains($0) }) { return true }
+        // Own-words/example answers: a real sentence counts when it
+        // shares any significant word with the topic.
+        return words.count >= 6 && question.keywords.contains {
+            cmd.contains(String($0.prefix(4)))
+        }
     }
 
     // MARK: Voice handling. Returns nil when not a training command.
@@ -332,27 +434,47 @@ final class TrainingEngine {
             return echoes[meisnerRounds % echoes.count]
         }
 
-        // Quiz answer pending.
-        if let pending = pendingQuiz {
-            let lesson = pending.module.lessons[pending.index]
-            if lesson.quizKeywords.contains(where: { cmd.contains($0) }) {
-                completed.insert(key(pending.module, pending.index))
-                saveProgress()
-                pendingQuiz = nil
-                return "Bilkul sahi, sir! Lesson complete — \(lesson.title). "
-                    + progressText()
-            }
+        // v0.9.6 teaching session: answers checked one by one.
+        if cmd.contains("lesson band") || cmd.contains("teaching band")
+            || cmd.contains("padhai band") || cmd.contains("stop teaching") {
+            teachSession = nil
+            return "Theek hai, sir. Lesson yahi roka. Jab bolo, wahi se phir shuru karenge."
+        }
+        if var session = teachSession {
+            let question = session.questions[session.qIndex]
             if cmd.contains("nahi pata") || cmd.contains("bata do")
-                || cmd.contains("jawab") {
-                completed.insert(key(pending.module, pending.index))
-                saveProgress()
-                pendingQuiz = nil
-                return "Koi baat nahi, sir — jawab tha: \(lesson.quizKeywords.first ?? ""). "
-                    + "Lesson complete mark kar diya, practice zaroor karna. "
-                    + progressText()
+                || cmd.contains("samajh nahi") || cmd.contains("phir samjhao") {
+                // Re-explain differently, same question. Never advance.
+                let simple = String(session.teachText.prefix(320))
+                return (session.hindi
+                    ? "Koi baat nahi, sir. Asaan shabdon me phir se: \(simple) Ab batao — "
+                    : "No problem, sir. Simply put: \(simple) Now tell me — ")
+                    + question.prompt
             }
-            // Not an answer: fall through so other commands still work,
-            // quiz stays pending.
+            if answerIsRight(cmd, question: question) {
+                session.qIndex += 1
+                if session.qIndex >= session.questions.count {
+                    teachSession = nil
+                    if let module = session.module, let idx = session.lessonIndex {
+                        completed.insert(key(module, idx))
+                        saveProgress()
+                        return "Bilkul sahi, sir! Saare sawaal sahi — topic pakka ho gaya: \(session.title). "
+                            + progressText()
+                    }
+                    return session.hindi
+                        ? "Bilkul sahi, sir! Saare sawaal sahi — \(session.title) pakka ho gaya. Agla topic bolo, wahi se shuru karenge."
+                        : "Exactly right, sir! All questions correct — \(session.title) is solid. Name the next topic whenever ready."
+                }
+                teachSession = session
+                return (session.hindi ? "Sahi jawab, sir. " : "Correct, sir. ")
+                    + session.questions[session.qIndex].prompt
+            }
+            // Wrong/short: re-explain short, repeat SAME question.
+            let hint = question.keywords.first ?? session.title
+            return (session.hindi
+                ? "Thoda aur socho, sir. Hint: \(hint) se juda hai. "
+                : "Think again, sir. Hint: it connects to \(hint). ")
+                + question.prompt
         }
 
         if cmd.contains("aaj ka lesson") || cmd.contains("lesson shuru")

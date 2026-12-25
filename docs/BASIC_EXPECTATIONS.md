@@ -1,0 +1,12 @@
+# Jarvis Basic Expectations — Jay approval list (25 Dec 2026)
+Voice: wake+command one breath; ambient ignore; session until end phrase; stop/mute instant absolute; pause/continue exact point; one constant voice; normal speed clarity; language match no mix; echo never loops; speed commands.
+Self-knowledge: what do you know/can do; list commands; editing/photo/acting/camera/script knowledge; teach me X; training progress.
+Search/knowledge: random topic search/news; verify; auto browser; report HUD; no Studios hijack; hands-free complete.
+Mac control: open/close/switch apps incl Terminal and Jarvis itself; sleep/lock no TouchID; volume/brightness/wifi/bluetooth; screenshot; dictation; file find/open/delete fuzzy confirm Trash.
+Health only when asked: battery/storage/cache size; delete only explicit.
+Creative: discuss idea/script end-to-end; decision summary; captions; training lessons/quiz/Meisner.
+Workflow: calendar/reminders real status; tasks; briefing; posting times.
+Edit/photo delegation: plan in Jarvis, execute in Final Cut/DaVinci/Photos; ye wala context; export watch.
+Safety: TouchID only delete/shutdown/restart/send; confirm dangerous; audit.
+UI: live HUD no refresh; premium studios only on explicit open; downloads never auto heavy; mute state clear; no SYSTEM spam; no reading UI aloud.
+Additions 25 Dec late: basic performance smooth/fast; general AI knowledge every topic basic, advanced via self-search; teaching one topic at a time, 4-5 questions, advance only when Jay answers right, never nonstop monologue; cache deletion automatic no TouchID.

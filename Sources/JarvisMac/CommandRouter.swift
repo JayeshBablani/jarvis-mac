@@ -248,10 +248,58 @@ final class CommandRouter {
             return
         }
 
-        // Help.
-        if cmd.contains("help") || cmd.contains("kya kar sakte")
-            || cmd.contains("kya kya kar") || cmd.contains("commands batao") {
-            say(helpText(hindi: hindi))
+        // v0.9.6 SELF-KNOWLEDGE: what Jarvis knows / can do / teach,
+        // full command list. Short spoken, full list shown on HUD.
+        let selfKnowledge = ["what do you know", "tumhe kya aata",
+            "tumhe kya kya aata", "aapko kya aata", "kya kya kar sakte",
+            "kya kar sakte", "what can you do", "list commands",
+            "commands batao", "commands ki list", "command list",
+            "tumhari knowledge", "your knowledge", "kya kya sikha sakte",
+            "what can you teach", "kya sikha sakte", "help"]
+        if selfKnowledge.contains(where: { cmd.contains($0) }) {
+            state.hudMode = .command
+            state.reply(commandListText(hindi: hindi), announce: false)
+            say(hindi
+                ? "Sir, main Mac control, search aur news, editing, acting, camera, script, photo, workflow aur general knowledge — sab me madad karta hoon, aur sikha bhi sakta hoon. Poori command list HUD par hai. Kisi ek topic pe poochho, detail dunga."
+                : "Sir, I handle Mac control, search and news, editing, acting, camera, script, photo, workflow and general knowledge — and I can teach you too. The full command list is on the HUD. Ask about any one topic for detail.")
+            return
+        }
+
+        // v0.9.6 CLOSE YOURSELF + CLOSE/OPEN APPS early, before any
+        // studio/training/search handler can steal the phrase.
+        if cmd.contains("close yourself") || cmd.contains("quit yourself")
+            || cmd.contains("khud ko band") || cmd.contains("apne aap ko band")
+            || cmd.contains("jarvis band karo") || cmd.contains("close jarvis")
+            || cmd.contains("quit jarvis") || cmd.contains("jarvis close") {
+            say(hindi ? "Theek hai, sir. Jarvis band ho raha hai. Phir milenge."
+                      : "Very well, sir. Jarvis closing. Until next time.")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                NSApplication.shared.terminate(nil)
+            }
+            return
+        }
+        if let app = appName(from: original, cmd: cmd, quit: true),
+           !["wifi", "bluetooth", "studios", "studio"].contains(app.lowercased()) {
+            let resolved = SystemControl.resolvedAppName(named: app)
+            if SystemControl.quitApp(named: app) {
+                say(hindi ? "\(resolved) band kar diya, sir." : "\(resolved) closed, sir.")
+            } else {
+                say(hindi ? "Sir, \(resolved) chal hi nahi raha."
+                          : "Sir, \(resolved) is not running.")
+            }
+            return
+        }
+        if !cmd.contains(" me kholo"), !cmd.contains(" mein kholo"),
+           let app = appName(from: original, cmd: cmd, quit: false),
+           SystemControl.appURL(named: app) != nil
+            || SystemControl.isAppRunning(named: app) {
+            let resolved = SystemControl.resolvedAppName(named: app)
+            if SystemControl.launchApp(named: app) {
+                say(opener(hindi: hindi) + (hindi ? " \(resolved) khol diya." : " Opening \(resolved)."))
+            } else {
+                say(hindi ? "Sir, \(resolved) khul nahi paya."
+                          : "Sir, \(resolved) would not open.")
+            }
             return
         }
 
@@ -397,6 +445,24 @@ final class CommandRouter {
             }
             say(hindi ? "Sir, kuch paused nahi hai. Boliye, kya karun?"
                       : "Nothing is paused, sir. What shall I do?")
+            return
+        }
+
+        // v0.9.6 TEACH ANY TOPIC properly: one topic, short teach,
+        // 5 questions one by one (TrainingEngine gate). Module
+        // topics keep the built-in curriculum below.
+        if !TrainingEngine.shared.isTeaching,
+           let topic = genericTeachTopic(cmd: cmd, original: original) {
+            state.hudMode = .command
+            say(hindi ? "Sir, \(topic) seekhte hain — ek topic, phir sawaal. Material la raha hoon."
+                      : "Sir, let us learn \(topic) — one topic, then questions. Fetching the material myself.")
+            Task { [weak self] in
+                let answer = await BrainEngine.shared.searchAnswer(
+                    topic: topic, question: original, hindi: hindi)
+                let reply = TrainingEngine.shared.startGenericTeaching(
+                    topic: topic, content: answer.text, hindi: hindi)
+                self?.say(reply)
+            }
             return
         }
 
@@ -1456,7 +1522,10 @@ final class CommandRouter {
                     prompt: hindi
                         ? "Sir, \(items.count) cache items mile, total \(size). Trash me bhej dun? Haan ya nahi?"
                         : "Sir, \(items.count) cache items found, totalling \(size). Shall I move them to the Trash? Yes or no?",
-                    alwaysConfirm: true
+                    alwaysConfirm: true,
+                    // v0.9.6 cache clear: confirm phrase ONLY,
+                    // never Touch ID (Jay explicit).
+                    risk: .safe
                 ) { [weak self] in
                     let result = HealthModule.trashItems(items)
                     if result.failed.isEmpty {
@@ -1720,6 +1789,63 @@ final class CommandRouter {
         }
     }
 
+    /// v0.9.6 full capability + command list shown on HUD.
+    private func commandListText(hindi: Bool) -> String {
+        if hindi {
+            return """
+            Sir, ye sab main kar sakta hoon:
+            MAC: "Chrome/Terminal/Final Cut kholo", "Terminal band karo", "Jarvis khud ko band karo", sleep, lock, wifi/bluetooth on-off, volume, brightness, screenshot, dictation type karo.
+            SEARCH/KNOWLEDGE: koi bhi topic search karo, latest news, mausam, "X ke baare me batao", general sawal — advanced ho to khud search karke sources ke saath.
+            SEEKHO/SIKHAO: "aaj ka lesson", "editing/acting/camera/script sikhao", "mujhe <koi bhi topic> sikhao" — ek topic, phir 5 sawaal ek-ek karke, sahi jawab par hi aage.
+            CREATIVE: idea/script discuss karo, script banao, caption banao, training progress.
+            EDIT/PHOTO: reference seekho, ye wali video seekho, clip edit plan Final Cut/DaVinci me, photo style copy.
+            HEALTH (sirf jab pucho): battery, storage, cache size, cache clear (sirf haan confirm, Touch ID nahi), badi files.
+            WORKFLOW: calendar, reminders, briefing, tasks.
+            VOICE: stop/ruko, mute/unmute, continue, tez/slow bolo, bas itna hi (session band).
+            Safety: Touch ID sirf file delete, shutdown, restart, send par.
+            """
+        }
+        return """
+        Sir, here is everything I can do:
+        MAC: "open Chrome/Terminal/Final Cut", "close Terminal", "Jarvis close yourself", sleep, lock, Wi-Fi/Bluetooth on-off, volume, brightness, screenshot, dictate/type.
+        SEARCH/KNOWLEDGE: search any topic, latest news, weather, "tell me about X", general questions — advanced topics I search myself and answer with sources.
+        LEARN/TEACH: "today's lesson", "teach me editing/acting/camera/script", "teach me <any topic>" — one topic, then 5 questions one by one, advancing only when you answer right.
+        CREATIVE: discuss an idea/script, write a script, captions, training progress.
+        EDIT/PHOTO: learn a reference, learn this video, edit plan opened in Final Cut/DaVinci, copy a photo style.
+        HEALTH (only when asked): battery, storage, cache size, clear cache (yes-confirm only, no Touch ID), largest files.
+        WORKFLOW: calendar, reminders, briefing, tasks.
+        VOICE: stop, mute/unmute, continue, faster/slower, that's it (ends session).
+        Safety: Touch ID only for file delete, shutdown, restart, send.
+        """
+    }
+
+    /// Topic from "mujhe X sikhao / teach me X", nil for built-in
+    /// module topics (curriculum handles those) or non-teach phrases.
+    private func genericTeachTopic(cmd: String, original: String) -> String? {
+        let moduleWords = ["editing", "acting", "camera", "script",
+                           "colour", "color", "grading", "cut", "emotion",
+                           "navarasa", "creator", "hook", "retention",
+                           "save the cat", "meisner", "repetition", "lesson"]
+        if moduleWords.contains(where: { cmd.contains($0) }) { return nil }
+        for marker in ["teach me ", "mujhe sikhao ", "sikhao mujhe "] {
+            if let range = cmd.range(of: marker) {
+                let topic = String(original[range.upperBound...])
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
+                if topic.count >= 3 { return topic }
+            }
+        }
+        if cmd.hasSuffix(" sikhao") || cmd.hasSuffix(" sikha do") {
+            var topic = original
+            for suffix in [" sikhao", " sikha do", " mujhe", "mujhe "] {
+                topic = topic.replacingOccurrences(
+                    of: suffix, with: "", options: .caseInsensitive)
+            }
+            topic = topic.trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
+            if topic.count >= 3 { return topic }
+        }
+        return nil
+    }
+
     private func helpText(hindi: Bool) -> String {
         if state.theme == .ultron {
             return "I open and close apps, control Wi-Fi, volume and screenshots, report battery, storage and health, type dictation, and relay tasks to Muse or your simulator. Dangerous actions still need your confirmation. Even I have limits. Yours."
@@ -1780,6 +1906,9 @@ final class CommandRouter {
             || cmd.contains("kitna jaante") || cmd.contains("kitna jante")
             || cmd.contains("tumhe kitna") || cmd.contains("aapko kitna")
             || cmd.contains("what do you know about")
+            || cmd.contains("do you know about") || cmd.contains("knowledge of")
+            || cmd.contains("knowledge about") || cmd.contains("ke baare me kya jaante")
+            || cmd.contains("ke bare me kya jante")
             || cmd.contains("your expertise") || cmd.contains("expertise in")
         guard asksCapability else { return nil }
         let topic: String
@@ -1807,8 +1936,8 @@ final class CommandRouter {
             detailHI = "Scriptwriting meri core strength hai: premise, want versus need, Save the Cat ke fifteen beats reel size me, comedy structure, mirrors aur callbacks, aur subtext. Aapki Hinglish awaaz me likhta hoon aur script ko length par time karta hoon."
         } else {
             topic = "general"
-            detailEN = "I can help across editing, acting, camera, scriptwriting, live news and search, Mac control, workflow and learning your patterns — and I will say plainly where my limits are instead of bluffing."
-            detailHI = "Editing, acting, camera, scriptwriting, live news aur search, Mac control, workflow aur aapke patterns seekhne — in sab me madad kar sakta hoon, aur jahan limit hai wahan saaf bolunga, bluff nahi karunga."
+            detailEN = "Basic knowledge I carry across topics — editing, acting, camera, script, photo, business, science, history, technology and general life. For advanced or current detail I search the web myself and answer with sources. I will say plainly where my limits are instead of bluffing."
+            detailHI = "Basic knowledge har topic ka hai — editing, acting, camera, script, photo, business, science, history, technology aur general life. Advanced ya latest detail ke liye main khud web search karke sources ke saath jawab deta hoon. Jahan limit hai wahan saaf bolunga, bluff nahi karunga."
         }
         _ = topic
         return hindi ? "Sir, \(detailHI)" : "Sir, \(detailEN)"

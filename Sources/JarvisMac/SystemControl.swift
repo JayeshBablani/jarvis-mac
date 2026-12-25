@@ -121,7 +121,17 @@ enum SystemControl {
         "apple music": ("Music", "com.apple.Music"),
         "photos": ("Photos", "com.apple.Photos"),
         "mail": ("Mail", "com.apple.mail"),
-        "calendar": ("Calendar", "com.apple.iCal")
+        "calendar": ("Calendar", "com.apple.iCal"),
+        "jarvis": ("Jarvis", "com.jayeshbablani.jarvis"),
+        "finalcut": ("Final Cut Pro", "com.apple.FinalCut"),
+        "google": ("Google Chrome", "com.google.Chrome"),
+        "vs code": ("Visual Studio Code", "com.microsoft.VSCode"),
+        "vscode": ("Visual Studio Code", "com.microsoft.VSCode"),
+        "premiere": ("Adobe Premiere Pro", nil),
+        "photoshop": ("Adobe Photoshop", nil),
+        "reminders": ("Reminders", "com.apple.reminders"),
+        "preview": ("Preview", "com.apple.Preview"),
+        "activity monitor": ("Activity Monitor", "com.apple.ActivityMonitor")
     ]
 
     private static func normalised(_ name: String) -> String {
@@ -152,17 +162,38 @@ enum SystemControl {
            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             return url
         }
-        // Fallback: scan /Applications for a bundle whose name contains the query.
+        // Fallback: fuzzy scan of app folders (names only, fast).
+        var best: (URL, Int)?
         for dir in searchDirs {
             guard let items = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
             for item in items where item.hasSuffix(".app") {
-                let base = String(item.dropLast(4)).lowercased()
-                if base == key || base.contains(key) {
-                    return URL(fileURLWithPath: "\(dir)/\(item)")
+                let base = String(item.dropLast(4))
+                let score = max(nameScore(query: displayName, candidate: base),
+                                nameScore(query: rawName, candidate: base))
+                if score >= 30, score > (best?.1 ?? 0) {
+                    best = (URL(fileURLWithPath: "\(dir)/\(item)"), score)
                 }
             }
         }
-        return nil
+        return best?.0
+    }
+
+    /// v0.9.6 fuzzy name score: exact > contains > token overlap >
+    /// small edit distance (ASR "terminl", "finalcut", "chrom").
+    static func nameScore(query: String, candidate: String) -> Int {
+        let q = normalised(query).replacingOccurrences(of: " ", with: "")
+        let c = candidate.lowercased().replacingOccurrences(of: " ", with: "")
+        guard !q.isEmpty, !c.isEmpty else { return 0 }
+        if q == c { return 100 }
+        if c.contains(q) || q.contains(c) { return 80 }
+        let qTokens = Set(normalised(query).split(separator: " ").map(String.init))
+        let cTokens = Set(candidate.lowercased().split(separator: " ").map(String.init))
+        let overlap = qTokens.intersection(cTokens).count
+        if overlap > 0 { return 50 + overlap * 10 }
+        let distance = FuzzyFileFinder.levenshtein(q, c)
+        if distance <= 2 { return 40 - distance * 5 }
+        if q.count >= 4, c.hasPrefix(String(q.prefix(4))) { return 30 }
+        return 0
     }
 
     private static func runningApp(named rawName: String) -> NSRunningApplication? {
@@ -172,10 +203,26 @@ enum SystemControl {
            let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
             return app
         }
-        let display = (entry?.name ?? rawName).lowercased()
-        return NSWorkspace.shared.runningApplications.first {
-            ($0.localizedName ?? "").lowercased() == display
+        let display = entry?.name ?? rawName
+        let scored = NSWorkspace.shared.runningApplications
+            .compactMap { app -> (NSRunningApplication, Int)? in
+                guard let name = app.localizedName else { return nil }
+                let score = max(nameScore(query: display, candidate: name),
+                                nameScore(query: rawName, candidate: name))
+                return score >= 30 ? (app, score) : nil
+            }
+            .sorted { $0.1 > $1.1 }
+        return scored.first?.0
+    }
+
+    /// Resolved display name for spoken confirmations.
+    static func resolvedAppName(named rawName: String) -> String {
+        if let running = runningApp(named: rawName),
+           let name = running.localizedName { return name }
+        if let url = appURL(named: rawName) {
+            return url.deletingPathExtension().lastPathComponent
         }
+        return rawName
     }
 
     /// Launches the app, or brings it to the front if already running.

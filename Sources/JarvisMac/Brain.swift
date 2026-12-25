@@ -2275,9 +2275,25 @@ final class BrainEngine: ObservableObject {
             || BrainQualityGate.isImportantFactual(question) {
             return await crossCheckedAnswer(question: question, expert: expert)
         }
-        // 4) Everything else: local brain, honest fallback.
+        // 4) v0.9.6 GENERAL KNOWLEDGE: basic topics from the local
+        // brain; advanced/unknown or local unavailable -> Jarvis
+        // searches the web ITSELF and answers with sources. Never
+        // "I don't understand" / "model not downloaded" as the answer
+        // to a knowledge question.
+        let advancedMarkers = ["advanced", "deep", "detail me", "detail mein",
+            "in depth", "research", "latest", "current", "aaj kal",
+            "gehrai", "poori jaankari", "puri jankari"]
+        local.refreshStatus()
+        let localReady = local.status == .running || local.status == .ready
+        if advancedMarkers.contains(where: { q.contains($0) }) || !localReady {
+            return await crossCheckedAnswer(question: question, expert: expert)
+        }
         var answer = await localAnswer(question: question, expert: expert,
                                        liveContext: nil, citations: [])
+        if answer.offerMuse {
+            // Local failed: self-search instead of giving up.
+            return await crossCheckedAnswer(question: question, expert: expert)
+        }
         if assessment.shouldOfferMuse, !answer.offerMuse {
             answer.offerMuse = true
             answer.offerReason = "Sawal gehra hai (\(assessment.reasons.joined(separator: "; "))) — Muse isse aur behtar karega."

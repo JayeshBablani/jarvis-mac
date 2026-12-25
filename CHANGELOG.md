@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.6 (build 26) — Basic expectations: self-knowledge, close apps, general knowledge, proper teaching, cache no Touch ID (2026-12-25)
+- SELF-KNOWLEDGE: "what do you know / tumhe kya aata hai / list commands / commands batao / what can you teach" — short spoken summary + full capability/command list on HUD. Capability answer for any topic.
+- CLOSE APPS: close/quit any running app by fuzzy name (Terminal, Chrome, Final Cut...), "Jarvis close yourself / khud ko band karo" quits gracefully. Open/switch fuzzy-matches running + installed apps, handled early so no handler steals it.
+- GENERAL KNOWLEDGE: any topic basic from local brain; advanced/latest or local unavailable -> Jarvis searches web itself, answers with sources. Never "I don't understand" for knowledge questions.
+- TEACHING PROPER: one topic at a time, short teach, then 5 questions ONE BY ONE, checked; wrong/nahi pata -> re-explain simply + same question; advance only when Jay answers right; never nonstop monologue. Applies to training modules and "teach me <any topic>".
+- CACHE DELETE NO TOUCH ID: explicit cache clear = scan + haan/yes confirm phrase only. Touch ID only file delete/shutdown/restart/send.
+- PERFORMANCE: instant ack before async work, no heavy background scans, app matching names-only.
 ## 0.9.5 (build 25) — Random search, language match, sleep instant, calendar status (2026-12-25)
 - RANDOM SEARCH: "fetch the latest news on the movie King", "search X", "X ke baare me batao" — Jarvis searches itself (web + Wikipedia + RSS via Brain) and reports on the HUD; browser search opens automatically only if the fetch comes back empty. Never "say tell me news" or "open Chrome first". Topic news is a topic search, never the generic briefing. Unknown search/question commands route to Brain search, not help text.
 - CAPABILITY QUESTIONS: "how equipped are you in editing / how much editing do you know" (also acting/camera/script) answered honestly in conversation, limits included.
