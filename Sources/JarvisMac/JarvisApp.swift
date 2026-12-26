@@ -186,28 +186,6 @@ private struct MenuBarContentView: View {
 
         Divider()
 
-        Button {
-            setTheme(.jarvis)
-        } label: {
-            if state.theme == .jarvis {
-                Label("Jarvis Theme", systemImage: "checkmark")
-            } else {
-                Text("Jarvis Theme")
-            }
-        }
-
-        Button {
-            setTheme(.ultron)
-        } label: {
-            if state.theme == .ultron {
-                Label("Ultron Theme", systemImage: "checkmark")
-            } else {
-                Text("Ultron Theme")
-            }
-        }
-
-        Divider()
-
         Button("Settings…") {
             openSettings()
             NSApp.activate()
@@ -220,8 +198,4 @@ private struct MenuBarContentView: View {
         .keyboardShortcut("q", modifiers: .command)
     }
 
-    private func setTheme(_ theme: ThemeMode) {
-        state.settings.theme = theme
-        state.saveSettings()
-    }
 }

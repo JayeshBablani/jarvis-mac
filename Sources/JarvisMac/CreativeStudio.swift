@@ -1057,7 +1057,7 @@ final class CreativeStudioEngine: ObservableObject {
                                       colourNote: "Peela text, kaala outline — feed me alag dikhega"),
                 CreativeThumbnailIdea(text: "SACH YA JHOOTH?", expression: "Sia ka shaant interrogation look",
                                       layout: "Do chehre aamne-saamne, beech me sawaal",
-                                      colourNote: "Cyan vs laal split — Jarvis/Ultron wali energy"),
+                                      colourNote: "Cyan vs laal split — Jarvis wali energy"),
                 CreativeThumbnailIdea(text: "YE KYA HAI?!", expression: "Prop ki taraf ishara, sab hairaan",
                                       layout: "Prop centre me bada, chehre kinare par",
                                       colourNote: "Prop par laal ghera, baaki frame halka dark"),

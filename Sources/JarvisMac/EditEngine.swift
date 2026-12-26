@@ -1951,6 +1951,12 @@ struct EditStudioView: View {
     @State private var ratingNote: String = ""
     @State private var draftURL: URL?
     @State private var exportURL: URL?
+    // v0.9.9 simple start: drop clips + script, auto plan.
+    @State private var droppedClips: [URL] = []
+    @State private var scriptURL: URL?
+    @State private var sfxChoice: String = "ask"  // ask | reference | folder
+    @State private var showAdvanced: Bool = false
+    @State private var dropTargeted: Bool = false
 
     private let cyan = Color(red: 0.20, green: 0.85, blue: 1.00)
     private let deepBlue = Color(red: 0.05, green: 0.45, blue: 0.85)
@@ -1966,11 +1972,18 @@ struct EditStudioView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 statusBar
-                referenceSection
-                profileSection
-                clipSection
+                simpleStartSection
                 planSection
-                ratingSection
+                DisclosureGroup("Advanced — reference, style presets, rating", isExpanded: $showAdvanced) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        referenceSection
+                        profileSection
+                        clipSection
+                        ratingSection
+                    }
+                    .padding(.top, 10)
+                }
+                .foregroundStyle(cyan)
             }
             .padding(18)
         }
@@ -2011,6 +2024,137 @@ struct EditStudioView: View {
         .background(cyan.opacity(0.08))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(cyan.opacity(0.45), lineWidth: 1))
         .cornerRadius(8)
+    }
+
+    /// v0.9.9 SIMPLE START (Jay): clips + script drop karo, bas.
+    /// Jarvis khud edit plan shuru karega. SFX: poochhe, ya reference
+    /// video ke style se, ya Jay ke SFX folder se — Jay ki choice.
+    private var simpleStartSection: some View {
+        section("START HERE — CLIPS + SCRIPT DROP KARO") {
+            Text("1) Apne clips yahan drop karo (jaise Cars24 wala clip).  2) Script file drop karo, ya neeche paste karo.  3) START dabao — Jarvis edit plan bana kar editor app me khol dega. Reference video optional hai: style copy karna ho toh wo bhi drop kar do (naam me 'reference' likha ho toh pehchan lega).")
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+            ZStack {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(cyan.opacity(dropTargeted ? 0.18 : 0.07))
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(cyan, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                VStack(spacing: 6) {
+                    Image(systemName: "film.stack")
+                        .font(.system(size: 34)).foregroundStyle(cyan)
+                    Text(droppedClips.isEmpty
+                         ? "Clips + script yahan drop karo"
+                         : "\(droppedClips.count) clip(s): " + droppedClips.map(\.lastPathComponent).joined(separator: ", "))
+                        .font(.system(size: 14, weight: .semibold))
+                        .multilineTextAlignment(.center)
+                    Text(scriptURL.map { "Script: \($0.lastPathComponent)" }
+                         ?? (referenceURL.map { "Reference: \($0.lastPathComponent)" }
+                             ?? "Script/reference abhi nahi — optional hai"))
+                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.75))
+                }
+                .padding(18)
+            }
+            .frame(minHeight: 130)
+            .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+                handleDrop(providers)
+                return true
+            }
+            HStack(spacing: 10) {
+                hudButton("Clips choose karo…") {
+                    if let url = pickFile(title: "Choose your clip (Cars24 wala bhi chalega)",
+                                          types: [.movie, .mpeg4Movie, .quickTimeMovie]) {
+                        droppedClips = [url]; clipURL = url
+                    }
+                }
+                hudButton("Script choose karo…") {
+                    if let url = pickFile(title: "Choose script (.txt/.md)",
+                                          types: [.plainText, .text]) {
+                        scriptURL = url
+                        transcript = (try? String(contentsOf: url, encoding: .utf8)) ?? transcript
+                    }
+                }
+                hudButton("Reference video (optional)…") {
+                    if let url = pickFile(title: "Choose reference video — style only, audio copy nahi hoga",
+                                          types: [.movie, .mpeg4Movie, .quickTimeMovie]) {
+                        referenceURL = url
+                        if profileName.isEmpty {
+                            profileName = url.deletingPathExtension().lastPathComponent
+                        }
+                    }
+                }
+            }
+            Picker("SFX kaise?", selection: $sfxChoice) {
+                Text("Mujhse poochho").tag("ask")
+                Text("Reference style se").tag("reference")
+                Text("Mere SFX folder se").tag("folder")
+            }
+            .pickerStyle(.segmented)
+            Text(sfxChoice == "ask"
+                 ? "Plan banne ke baad Jarvis SFX points dikhayega — kaunsi sound lagegi, tum decide karoge."
+                 : (sfxChoice == "reference"
+                    ? "Reference ke SFX points ka rhythm copy hoga; sounds tumhare apne folder/licensed library se lagenge — reference ki audio kabhi copy nahi hogi."
+                    : "SFX markers par tumhare SFX folder ki files suggest hongi."))
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.75))
+            hudButton(engine.isWorking ? "Kaam chal raha hai…" : "▶  START — AUTO EDIT PLAN BANAO") {
+                startAutoEdit()
+            }
+            .disabled(droppedClips.isEmpty || engine.isWorking)
+            if droppedClips.isEmpty {
+                Text("Pehle ek clip drop/choose karo — phir START chamkega.")
+                    .font(.system(size: 12)).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                DispatchQueue.main.async {
+                    let ext = url.pathExtension.lowercased()
+                    if ["txt", "md", "rtf"].contains(ext) {
+                        scriptURL = url
+                        transcript = (try? String(contentsOf: url, encoding: .utf8)) ?? transcript
+                    } else if url.lastPathComponent.lowercased().contains("reference")
+                                || url.lastPathComponent.lowercased().contains("ref-") {
+                        referenceURL = url
+                        if profileName.isEmpty {
+                            profileName = url.deletingPathExtension().lastPathComponent
+                        }
+                    } else if ["mov", "mp4", "m4v", "avi", "mkv"].contains(ext) {
+                        if !droppedClips.contains(url) { droppedClips.append(url) }
+                        clipURL = droppedClips.first
+                    }
+                }
+            }
+        }
+    }
+
+    private func startAutoEdit() {
+        guard let firstClip = droppedClips.first else { return }
+        clipURL = firstClip
+        Task {
+            var profile = selectedProfile
+            if let referenceURL {
+                profile = await engine.analyzeReference(
+                    url: referenceURL,
+                    name: profileName.isEmpty
+                        ? referenceURL.deletingPathExtension().lastPathComponent
+                        : profileName) ?? profile
+                if let profile { selectedProfileName = profile.name }
+            }
+            guard let profile else { return }
+            _ = await engine.makePlan(
+                profile: profile, clipURL: firstClip,
+                transcript: transcript.isEmpty ? nil : transcript)
+            if droppedClips.count > 1 {
+                engine.statusLine += " (\(droppedClips.count) clips mile — plan pehle clip par bana hai; baaki clips editor timeline me isi style se lagenge.)"
+            }
+            if sfxChoice == "ask" {
+                engine.statusLine += " SFX: points plan me hain — kaunsi sound kahan, tum batao ya bolo 'SFX suggest karo'."
+            }
+        }
     }
 
     private var referenceSection: some View {
@@ -2059,8 +2203,13 @@ struct EditStudioView: View {
                         selectedProfileName = profile.name
                     } label: {
                         HStack {
-                            Text(profile.name)
-                                .font(.system(size: 13, weight: .semibold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(profile.name)
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(plainProfileMeaning(profile.name))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.7))
+                            }
                             Spacer()
                             Text("\(profile.shotCount) shots · avg \(seconds(profile.averageShotSeconds))s · \(String(format: "%.0f", profile.cutsPerMinute)) cuts/min")
                                 .font(.system(size: 11, design: .monospaced))
@@ -2081,6 +2230,23 @@ struct EditStudioView: View {
                 }
             }
         }
+    }
+
+    private func plainProfileMeaning(_ name: String) -> String {
+        let n = name.lowercased()
+        if n.contains("family") || n.contains("skit") {
+            return "Dost/family skit style — tez cuts, har punchline par reaction."
+        }
+        if n.contains("marvel") || n.contains("rant") {
+            return "Talking-head rant style — punch-in zooms, bada title."
+        }
+        if n.contains("wholesome") {
+            return "Soft emotional style — lambe holds, halki warm grade."
+        }
+        if n.contains("trending") || n.contains("retention") {
+            return "Retention style — har 3-4s me pattern interrupt."
+        }
+        return "Tumhari seekhi hui style — reference video se bani hai."
     }
 
     private func profileReport(_ profile: EditStyleProfile) -> some View {

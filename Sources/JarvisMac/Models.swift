@@ -28,51 +28,24 @@ enum AssistantState: String {
     }
 }
 
+/// v0.9.9: ONE mode only. Ultron removed entirely (Jay: useless,
+/// storage waste). Single case kept so existing theme plumbing and
+/// saved settings migrate safely; old "ultron" values decode to Jarvis.
 enum ThemeMode: String, Codable, CaseIterable {
     case jarvis
-    case ultron
 
-    var displayName: String {
-        switch self {
-        case .jarvis: return "Jarvis"
-        case .ultron: return "Ultron"
-        }
-    }
+    var displayName: String { "Jarvis" }
 
     /// Primary holographic colour. Original palette inspired by
     /// sci-fi HUD aesthetics; no Marvel assets are used anywhere.
-    var primary: Color {
-        switch self {
-        case .jarvis: return Color(red: 0.20, green: 0.85, blue: 1.00)
-        case .ultron: return Color(red: 1.00, green: 0.22, blue: 0.18)
-        }
-    }
-
-    var secondary: Color {
-        switch self {
-        case .jarvis: return Color(red: 0.05, green: 0.45, blue: 0.85)
-        case .ultron: return Color(red: 0.85, green: 0.35, blue: 0.05)
-        }
-    }
-
-    var background: Color {
-        switch self {
-        case .jarvis: return Color(red: 0.01, green: 0.05, blue: 0.10)
-        case .ultron: return Color(red: 0.08, green: 0.01, blue: 0.01)
-        }
-    }
+    var primary: Color { Color(red: 0.20, green: 0.85, blue: 1.00) }
+    var secondary: Color { Color(red: 0.05, green: 0.45, blue: 0.85) }
+    var background: Color { Color(red: 0.01, green: 0.05, blue: 0.10) }
 }
 
 enum VoiceProfile: String, Codable, CaseIterable {
     case jarvis
-    case ultron
-
-    var displayName: String {
-        switch self {
-        case .jarvis: return "Jarvis (calm British butler)"
-        case .ultron: return "Ultron (deep, slow)"
-        }
-    }
+    var displayName: String { "Jarvis (calm British butler)" }
 }
 
 /// HUD text size (Jay, v0.6.3: fonts were too big). Medium is the
@@ -176,6 +149,8 @@ struct JarvisSettings: Codable {
     // HUD text size. Additive: settings saved before this key existed
     // decode as .medium (decodeIfPresent below), nothing else resets.
     var fontSize: HUDFontSize = .medium
+    /// v0.9.9 reply language control: "auto" (match Jay), "english", "hindi".
+    var replyLanguage: String = "auto"
 
     enum CodingKeys: String, CodingKey {
         case wakePhrase, localeID, theme, voiceProfile, voiceIdentifier
@@ -186,7 +161,7 @@ struct JarvisSettings: Codable {
         case setupCompleted, sfxFolder, lastEditProfileName
         case preferredApps, allowInJarvisVideoRender
         case allowInJarvisPhotoExport, exportWatchFolder
-        case fontSize
+        case fontSize, replyLanguage
     }
 
     init() {}
@@ -197,8 +172,11 @@ struct JarvisSettings: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         wakePhrase = try c.decodeIfPresent(String.self, forKey: .wakePhrase) ?? "Jarvis"
         localeID = try c.decodeIfPresent(String.self, forKey: .localeID) ?? "en-IN"
-        theme = try c.decodeIfPresent(ThemeMode.self, forKey: .theme) ?? .jarvis
-        voiceProfile = try c.decodeIfPresent(VoiceProfile.self, forKey: .voiceProfile) ?? .jarvis
+        // Old builds may have saved "ultron": migrate to Jarvis, never reset all settings.
+        _ = try c.decodeIfPresent(String.self, forKey: .theme)
+        theme = .jarvis
+        _ = try c.decodeIfPresent(String.self, forKey: .voiceProfile)
+        voiceProfile = .jarvis
         voiceIdentifier = try c.decodeIfPresent(String.self, forKey: .voiceIdentifier) ?? ""
         hindiVoiceIdentifier = try c.decodeIfPresent(String.self, forKey: .hindiVoiceIdentifier) ?? ""
         speechRateMultiplier = min(1.6, max(0.6, try c.decodeIfPresent(Double.self, forKey: .speechRateMultiplier) ?? 1.0))
@@ -218,6 +196,7 @@ struct JarvisSettings: Codable {
         allowInJarvisPhotoExport = try c.decodeIfPresent(Bool.self, forKey: .allowInJarvisPhotoExport) ?? false
         exportWatchFolder = try c.decodeIfPresent(String.self, forKey: .exportWatchFolder) ?? "~/Movies"
         fontSize = try c.decodeIfPresent(HUDFontSize.self, forKey: .fontSize) ?? .medium
+        replyLanguage = try c.decodeIfPresent(String.self, forKey: .replyLanguage) ?? "auto"
     }
 }
 
@@ -399,7 +378,7 @@ final class AppState: ObservableObject {
 
     func reply(_ text: String, announce: Bool = true) {
         lastReply = text
-        addLog(speaker: theme == .ultron ? "ULTRON" : "JARVIS", text: text)
+        addLog(speaker: "JARVIS", text: text)
         if announce { onSpokenReply?(text) }
     }
 }

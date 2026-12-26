@@ -1659,7 +1659,7 @@ final class PhotoStudioEngine: ObservableObject {
 // MARK: - Photo Studio view
 //
 // Dark holographic HUD styling, matching HUDView/EditStudioView and the
-// active ThemeMode (Jarvis cyan / Ultron red). Original styling only.
+// active ThemeMode (Jarvis cyan). Original styling only.
 
 struct PhotoStudioView: View {
     @ObservedObject var engine: PhotoStudioEngine

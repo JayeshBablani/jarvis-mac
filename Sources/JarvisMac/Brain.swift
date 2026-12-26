@@ -440,13 +440,13 @@ enum BrainCatalog {
         id: "llama-cpp-server",
         name: "llama.cpp — llama-server (local brain engine)",
         purpose: "Local LLM chalane wala engine. Model file ko 127.0.0.1 par serve karta hai — bahar kuch nahi jata.",
-        urlString: nil,
+        urlString: "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest",
         sizeEstimateMB: 40,
         required: false,
         licence: "MIT (llama.cpp by ggml-org). Free.",
-        installSubpath: "",
-        kind: "guide",
-        guideText: "Open Terminal and run:  brew install llama.cpp   (needs Homebrew from brew.sh, free). That installs llama-server with Metal acceleration. Alternatively download the macOS arm64 zip from github.com/ggml-org/llama.cpp/releases and place llama-server at ~/Library/Application Support/JarvisMac/tools/llama/llama-server. Jarvis only ever binds it to 127.0.0.1."
+        installSubpath: "llama/llama-server",
+        kind: "tool",
+        guideText: "Download button dabao — Jarvis official llama.cpp GitHub release se macOS arm64 build khud laakar install karega (verify-run ke baad). Homebrew route bhi hai: brew install llama.cpp. Jarvis ise sirf 127.0.0.1 par bind karta hai."
     )
 
     /// Everything the coordinator should append to the Setup Centre
@@ -3174,7 +3174,7 @@ final class BrainEngine: ObservableObject {
 //
 // Self-contained SwiftUI, HUD palette. Coordinator drops it into a
 // HUD mode:  BrainChatView(engine: .shared, accent: theme.primary)
-// Accent is cyan in Jarvis theme, red in Ultron theme.
+// Accent is cyan in Jarvis theme, cyan Jarvis theme.
 
 struct BrainChatView: View {
     @ObservedObject var engine: BrainEngine

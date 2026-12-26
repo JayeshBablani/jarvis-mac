@@ -339,8 +339,8 @@ final class VoiceEngine: NSObject, ObservableObject,
 
     // Endpointing (v0.6.0): generous silence before finalising so a
     // natural mid-command pause no longer fragments the transcript.
-    private static let endpointSilenceAwaiting = 2.2
-    private static let endpointSilenceWakeCommand = 1.8
+    private static let endpointSilenceAwaiting = 1.6
+    private static let endpointSilenceWakeCommand = 1.4
     private static let endpointSilenceConfirmation = 1.0
     private static let endpointSilencePushToTalk = 2.0
     private static let endpointSilenceAmbient = 1.8
@@ -467,7 +467,15 @@ final class VoiceEngine: NSObject, ObservableObject,
     private var nextVoicePlanID = 1
     /// Dominant language of the most recent reply; the wake ack
     /// speaks in it so ack -> reply never flips male/female.
-    private var lastReplyWasHindi = true
+    private var lastReplyWasHindi = false  // v0.9.9 English default: "Hello Jarvis" -> "Yes, sir?" never "Ji/G sir"
+    /// Ack language: explicit setting wins, else language Jay just used.
+    private var ackHindi: Bool {
+        switch state.settings.replyLanguage {
+        case "english": return false
+        case "hindi": return true
+        default: return lastReplyWasHindi
+        }
+    }
     /// Plan of the reply currently paused (resume offer reuses it).
     private var pausedVoicePlan: SpeechVoicePlan?
     /// Locked plan for the streamed reply in progress.
@@ -699,9 +707,9 @@ final class VoiceEngine: NSObject, ObservableObject,
     private func maybeSpeakLaunchGreeting() {
         guard speakGreetingOnLaunch, !greetingSpokenThisLaunch else { return }
         greetingSpokenThisLaunch = true
-        speak(state.theme == .ultron
-            ? "Ultron online."
-            : "Jarvis online, sir. Boliye, kya karna hai?")
+        speak(state.settings.replyLanguage == "hindi"
+            ? "Jarvis online hai, sir. Boliye, kya karna hai?"
+            : "Jarvis online, sir. What shall we do?")
     }
 
     // MARK: - Listening control (existing public API, unchanged signatures)
@@ -942,7 +950,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         // Boost the words that matter so "Jarvis" + Hinglish commands are
         // heard correctly the first time.
         request.contextualStrings = [
-            "Jarvis", "hello Jarvis", "hey Jarvis", "oye Jarvis", "Ultron",
+            "Jarvis", "hello Jarvis", "hey Jarvis", "oye Jarvis", "Jarvis stop", "stop", "mute",
             "kholo", "band karo", "chalu karo", "screenshot lo", "battery batao",
             "Chrome kholo", "music chalao", "volume badhao", "volume kam karo",
             "haan", "nahi", "chup ho jao", "kya kar sakte ho",
@@ -1097,6 +1105,47 @@ final class VoiceEngine: NSObject, ObservableObject,
         partialTranscript = text
         lastHeardTranscript = text
         onPartialTranscript?(text)
+
+        // v0.9.9 CORE: STOP/MUTE WHILE SPEAKING, checked FIRST —
+        // before paused/ack/echo/routing. Recognition stays live
+        // during TTS and own output is ducked (see enqueue), so
+        // Jay's voice can win. Any stop/mute word anywhere in a
+        // partial while speech is active/paused hard-kills every
+        // queue instantly. Echo can never block this.
+        if isSpeechActive || isSpeechPaused {
+            let words = Self.normalize(text).split(separator: " ").map(String.init)
+            // No "wait/bas": Jarvis's own replies contain those and
+            // echo must not self-stop a long answer.
+            let stopWords: Set<String> = ["stop", "mute", "ruko", "ruk",
+                                          "chup", "quiet"]
+            let shutUp = Self.normalize(text).contains("shut up")
+            if shutUp || !Set(words).intersection(stopWords).isEmpty {
+                if words.contains("mute") {
+                    setMuted(true)
+                } else {
+                    stopSpeaking()
+                }
+                echoGateUntil = nil
+                silenceTask?.cancel(); silenceTask = nil
+                latestPartial = ""; partialTranscript = ""
+                state.transcript = ""
+                beginAwaitingWindow()
+                setStatus(.hearing)
+                beginRecognition(reason: "v0.9.9 stop/mute while speaking — clean session")
+                return
+            }
+        }
+        // v0.9.9 greeting language: "Hello/Hey Jarvis" -> English ack;
+        // "Namaste/Oye/Suno Jarvis" -> Hindi ack. Auto mode only.
+        if state.settings.replyLanguage == "auto" {
+            let n = Self.normalize(text)
+            if n.hasPrefix("hello") || n.hasPrefix("hey") || n.hasPrefix("hi ") {
+                lastReplyWasHindi = false
+            } else if n.hasPrefix("namaste") || n.hasPrefix("oye")
+                        || n.hasPrefix("suno") || n.hasPrefix("arre") {
+                lastReplyWasHindi = true
+            }
+        }
 
         // While speaking: INSTANT barge-in (Jay: "won't shut up
         // until done" is unacceptable). Interrupt words are checked
@@ -1560,10 +1609,10 @@ final class VoiceEngine: NSObject, ObservableObject,
         awaitingCommand = true
         inConversation = true
         awaitingSince = Date()
-        // Session stays open until Jay's end phrase. Only a long
-        // idle safety (15 min, no speech at all) drops back to
-        // wake-only, so a forgotten session cannot listen forever.
-        scheduleAwaitingExpiry(after: 900)
+        // Session stays open for follow-ups, refreshed by every
+        // command; 60s of true idle drops back to wake-only
+        // (visual pill: IN CONVERSATION -> WAITING FOR JARVIS).
+        scheduleAwaitingExpiry(after: 60)  // v0.9.9 idle timeout: session never listens forever
     }
 
     /// Ends the conversation session: back to WAITING FOR JARVIS.
@@ -1757,7 +1806,7 @@ final class VoiceEngine: NSObject, ObservableObject,
 
     private static let wakeNames: Set<String> = [
         "jarvis", "jarves", "jarwis", "jarvish", "jervis", "jaarvis",
-        "jarvisji", "jarvi", "ultron", "जार्विस", "जारविस", "अल्ट्रॉन"
+        "jarvisji", "jarvi", "जार्विस", "जारविस"
     ]
     private static let greetings: Set<String> = [
         "hello", "hey", "hi", "ok", "okay", "oye", "arre", "arey", "yo",
@@ -1835,10 +1884,9 @@ final class VoiceEngine: NSObject, ObservableObject,
 
     private static func isWakeToken(_ token: String, names: Set<String>) -> Bool {
         if names.contains(token) { return true }
-        // Fuzzy: one edit away from jarvis/ultron, same first letter.
         guard token.count >= 5, token.count <= 8,
-              let first = token.first, first == "j" || first == "u" else { return false }
-        return editDistance(token, "jarvis") <= 1 || editDistance(token, "ultron") <= 1
+              token.first == "j" else { return false }
+        return editDistance(token, "jarvis") <= 1
     }
 
     static func normalize(_ text: String) -> String {
@@ -2016,11 +2064,10 @@ final class VoiceEngine: NSObject, ObservableObject,
     func acknowledge(_ line: String? = nil) {
         // v0.9.2: default ack matches the last reply's language so
         // ack -> reply stays in one voice (no male/female flip).
-        let fallback = state.theme == .ultron ? "Speak."
-            : (lastReplyWasHindi ? "Ji, sir?" : "Yes, sir?")
+        let fallback = ackHindi ? "Ji, sir?" : "Yes, sir?"
         speakAck(line ?? fallback,
                  forceHindi: line == nil
-                     ? (state.theme == .ultron ? false : lastReplyWasHindi)
+                     ? ackHindi
                      : nil)
     }
 
@@ -2060,12 +2107,18 @@ final class VoiceEngine: NSObject, ObservableObject,
     private func interruptCurrentSpeech() {
         didStartWatchdogTask?.cancel()
         didStartWatchdogTask = nil
-        if synthesizer.isSpeaking {
+        if synthesizer.isSpeaking || synthesizer.isPaused {
             synthesizer.stopSpeaking(at: .immediate)
         }
         if let process = sayProcess, process.isRunning {
-            process.terminate()
+            // A SIGSTOP-paused say ignores SIGTERM: kill it outright.
+            if pausedSayProcess {
+                kill(process.processIdentifier, SIGKILL)
+            } else {
+                process.terminate()
+            }
         }
+        pausedSayProcess = false
         sayProcess = nil
         currentSaySpeech = nil
         sayQueue.removeAll()
@@ -2211,14 +2264,8 @@ final class VoiceEngine: NSObject, ObservableObject,
             state.settings.speechRateMultiplier)))
         let baseRate: Float
         let basePitch: Float
-        switch state.settings.voiceProfile {
-        case .jarvis:
-            baseRate = min(0.75, 0.54 * mult)  // normal, not slow
-            basePitch = 0.95
-        case .ultron:
-            baseRate = min(0.72, 0.50 * mult)
-            basePitch = 0.60
-        }
+        baseRate = min(0.75, 0.54 * mult)  // normal, not slow
+        basePitch = 0.95
         let plan = SpeechVoicePlan(
             id: nextVoicePlanID, voice: voice, isHindi: isHindi,
             baseRate: baseRate, basePitch: basePitch,
@@ -2378,7 +2425,7 @@ final class VoiceEngine: NSObject, ObservableObject,
         utterance.pitchMultiplier = min(1.25, max(0.8,
             plan.basePitch * profile.pitchFactor * emphasisPitch))
         utterance.postUtteranceDelay = profile.pauseAfter
-        utterance.volume = 1.0
+        utterance.volume = desiredListening ? 0.62 : 1.0  // v0.9.9 duck own TTS so mic hears Jay stop/mute over it
         utterance.preUtteranceDelay = 0
         if utterance.postUtteranceDelay == 0 {
             utterance.postUtteranceDelay = 0.12
@@ -2402,6 +2449,10 @@ final class VoiceEngine: NSObject, ObservableObject,
                 + "\(systemVolumeAtLastSpeak.map(String.init) ?? "unknown").")
         synthesizer.speak(utterance)
         scheduleDidStartWatchdog()
+        // Recognition MUST stay live during TTS for barge-in.
+        if desiredListening, !isListening {
+            beginRecognition(reason: "TTS started — barge-in listening")
+        }
     }
 
     // MARK: - /usr/bin/say fallback
@@ -2501,7 +2552,7 @@ final class VoiceEngine: NSObject, ObservableObject,
             arguments += ["-v", voice.name]
         }
         // item.text was normalised at enqueue time under this plan.
-        arguments += ["-r", String(plan.sayRate), item.text]
+        arguments += ["-r", String(plan.sayRate), "[[volm 0.62]] " + item.text]  // ducked for barge-in
         process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

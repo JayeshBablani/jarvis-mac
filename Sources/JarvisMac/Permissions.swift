@@ -78,6 +78,12 @@ enum PermissionsHelper {
         }.joined(separator: " · ")
     }
 
+    /// v0.9.9 fresh re-read every call — never cached. macOS may
+    /// need an app relaunch after granting; UI says so honestly.
+    static func screenRecordingGranted() -> Bool {
+        CGPreflightScreenCaptureAccess()
+    }
+
     /// Opens the System Settings pane for a settings URL from
     /// `statuses()`. No-op if the URL is malformed.
     static func openSettings(_ urlString: String) {

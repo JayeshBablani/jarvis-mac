@@ -552,7 +552,7 @@ final class DownloadManager: ObservableObject {
             DownloadItem(
                 id: "piper-en-gb-alan",
                 name: "Piper voice — British male (en_GB-alan-medium)",
-                purpose: "Ek aur offline British awaaz, Daniel se alag. Jab Piper TTS wired hoga toh Jarvis/Ultron isi se bol sakta hai, bina internet ke.",
+                purpose: "Ek aur offline British awaaz, Daniel se alag. Jab Piper TTS wired hoga toh Jarvis isi se bol sakta hai, bina internet ke.",
                 urlString: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx",
                 sizeEstimateMB: 63,
                 required: false,
@@ -644,16 +644,22 @@ final class DownloadManager: ObservableObject {
     /// Where the usable copy of ffmpeg/blueutil lives (Jarvis's own
     /// tools folder first, then an existing system copy), for UI text.
     func installedToolPath(for item: DownloadItem) -> String? {
-        guard item.id == "ffmpeg" || item.id == "blueutil" else { return nil }
+        guard ["ffmpeg", "blueutil", "llama-cpp-server"].contains(item.id) else { return nil }
         if let dest = installedURL(for: item),
            FileManager.default.isExecutableFile(atPath: dest.path) {
             return dest.path
         }
-        return Self.externalToolPath(named: item.id)
+        return Self.externalToolPath(
+            named: item.id == "llama-cpp-server" ? "llama-server" : item.id)
+    }
+
+    /// Homebrew binary if present (Apple Silicon / Intel / PATH).
+    static func brewPath() -> String? {
+        externalToolPath(named: "brew")
     }
 
     private func isInstalledOnDisk(_ item: DownloadItem) -> Bool {
-        if item.id == "ffmpeg" || item.id == "blueutil" {
+        if ["ffmpeg", "blueutil", "llama-cpp-server"].contains(item.id) {
             // Own copy OR an existing Homebrew/PATH copy both count:
             // already-installed modules are never re-downloaded.
             return installedToolPath(for: item) != nil
@@ -709,6 +715,7 @@ final class DownloadManager: ObservableObject {
         guard autoDownloadEnabled else { return }
         refreshStates()
         for item in catalog where item.kind != "guide"
+            && item.id != "llama-cpp-server"  // manual Download tap only
             && !item.manualOnly
             && !declinedIDs.contains(item.id)
             && !isInstalledOnDisk(item) {
@@ -1001,6 +1008,9 @@ final class DownloadManager: ObservableObject {
         if item.id == "blueutil" {
             return try await blueutilFileList(for: item)
         }
+        if item.id == "llama-cpp-server" {
+            return try await llamaFileList(for: item)
+        }
         var files: [RemoteFile] = []
         let mainName = URL(string: urlString)?.lastPathComponent ?? item.id
         files.append(RemoteFile(
@@ -1103,6 +1113,52 @@ final class DownloadManager: ObservableObject {
             relativePath: isArchive ? "_archive/\(primary.name)" : "blueutil",
             expectedBytes: primary.size ?? Int64(item.sizeEstimateMB * 1_000_000),
             mirrorURLStrings: mirrors,
+            mirrorIndex: 0)]
+    }
+
+    /// llama.cpp official release: pick macOS arm64 archive asset.
+    private func llamaFileList(for item: DownloadItem) async throws -> [RemoteFile] {
+        let api = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+        guard let apiURL = URL(string: api) else { throw URLError(.badURL) }
+        var request = URLRequest(url: apiURL)
+        request.setValue(Self.downloadUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+            throw NSError(domain: "JarvisSetup", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "GitHub ne HTTP \(http.statusCode) diya. Thodi der baad Retry karo, ya Terminal me 'brew install llama.cpp' chala do."])
+        }
+        struct Asset: Decodable {
+            let name: String
+            let browser_download_url: String
+            let size: Int64?
+        }
+        struct Release: Decodable { let assets: [Asset] }
+        let release = try JSONDecoder().decode(Release.self, from: data)
+        let candidates = release.assets.filter { asset in
+            let n = asset.name.lowercased()
+            return n.contains("macos") && n.contains("arm64")
+                && Self.isArchiveName(n)
+        }.sorted { a, b in
+            // Prefer plain bin build over xcframework/kleidiai variants.
+            func score(_ n: String) -> Int {
+                var v = 0
+                if n.contains("bin-macos") { v += 3 }
+                if n.hasSuffix(".zip") { v += 1 }
+                if n.contains("xcframework") { v -= 5 }
+                return v
+            }
+            return score(a.name.lowercased()) > score(b.name.lowercased())
+        }
+        guard let primary = candidates.first else {
+            throw NSError(domain: "JarvisSetup", code: 5,
+                          userInfo: [NSLocalizedDescriptionKey: "llama.cpp latest release me macOS arm64 archive nahi mila. Fallback: Terminal me 'brew install llama.cpp'."])
+        }
+        return [RemoteFile(
+            urlString: primary.browser_download_url,
+            relativePath: "_archive/\(primary.name)",
+            expectedBytes: primary.size ?? Int64(item.sizeEstimateMB * 1_000_000),
+            mirrorURLStrings: candidates.dropFirst().map { $0.browser_download_url },
             mirrorIndex: 0)]
     }
 
@@ -1399,7 +1455,7 @@ final class DownloadManager: ObservableObject {
                 // count as installed (wrong-arch/corrupt mirror builds
                 // are rejected here and the next mirror is tried).
                 var verifiedTool = false
-                if item.id == "ffmpeg" || item.id == "blueutil" {
+                if ["ffmpeg", "blueutil", "llama-cpp-server"].contains(item.id) {
                     verifiedTool = await Self.verifyToolRuns(item: item, staged: staged)
                     if !verifiedTool {
                         if self.tryAdvanceMirror(item, reason: "verify fail") {
@@ -1408,7 +1464,9 @@ final class DownloadManager: ObservableObject {
                         try? FileManager.default.removeItem(at: self.workDir(for: item))
                         self.fail(item, message: item.id == "ffmpeg"
                             ? "Downloaded ffmpeg is Mac par chala nahi (galat architecture ya corrupt), aur mirror bhi nahi bacha. Installed nahi mana gaya — native AVFoundation analysis phir bhi chalega. Retry karo, ya 'brew install ffmpeg' kar do."
-                            : "Downloaded blueutil is Mac par chala nahi, aur mirror bhi nahi bacha. Installed nahi mana gaya. Retry karo, ya Terminal me 'brew install blueutil' chala do.")
+                            : (item.id == "llama-cpp-server"
+                               ? "Downloaded llama-server is Mac par chala nahi. Retry karo, ya Terminal me 'brew install llama.cpp' chala do."
+                               : "Downloaded blueutil is Mac par chala nahi, aur mirror bhi nahi bacha. Installed nahi mana gaya. Retry karo, ya Terminal me 'brew install blueutil' chala do."))
                         return
                     }
                     AuditLog.append("SetupCentre verify-run OK \(item.id)")
@@ -1487,7 +1545,8 @@ final class DownloadManager: ObservableObject {
     /// staging, then run ONLY fixed harmless arguments with a timeout
     /// (ffmpeg -version; blueutil --help/--version). No shell.
     private static func verifyToolRuns(item: DownloadItem, staged: URL) async -> Bool {
-        let binary = staged.appendingPathComponent(item.id)
+        let binary = staged.appendingPathComponent(
+            item.id == "llama-cpp-server" ? "llama-server" : item.id)
         let fm = FileManager.default
         guard let size = (try? fm.attributesOfItem(atPath: binary.path))?[.size] as? NSNumber
         else { return false }
@@ -1495,6 +1554,18 @@ final class DownloadManager: ObservableObject {
         if item.id == "blueutil",
            size.int64Value < 20_000 || size.int64Value > 20_000_000 { return false }
         try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        if item.id == "llama-cpp-server" {
+            if size.int64Value < 100_000 { return false }
+            for arguments in [["--version"], ["--help"]] {
+                if let result = await runCapture(tool: binary.path,
+                                                 arguments: arguments, timeout: 10),
+                   result.output.lowercased().contains("llama")
+                    || result.output.lowercased().contains("usage") {
+                    return true
+                }
+            }
+            return false
+        }
         if item.id == "ffmpeg" {
             guard let result = await runCapture(tool: binary.path,
                                                 arguments: ["-version"], timeout: 15)
@@ -1573,6 +1644,36 @@ final class DownloadManager: ObservableObject {
     /// (e.g. "ffmpeg") at the staged root, whatever folder the zip used.
     private func normalizeExtractedTool(item: DownloadItem, extractDir: URL, staged: URL) throws {
         guard let dest = installedURL(for: item) else { return }
+        // llama.cpp archive: llama-server needs its sibling dylibs.
+        // Keep the whole extracted tree (flatten one wrapper folder).
+        if item.id == "llama-cpp-server" {
+            let fm = FileManager.default
+            var root = extractDir
+            let entries = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            if entries.count == 1,
+               (try? entries[0].resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                root = entries[0]
+            }
+            // Archive may nest binaries under build/bin.
+            if !fm.fileExists(atPath: root.appendingPathComponent("llama-server").path),
+               let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) {
+                for case let file as URL in enumerator
+                where file.lastPathComponent == "llama-server" {
+                    root = file.deletingLastPathComponent()
+                    break
+                }
+            }
+            guard fm.fileExists(atPath: root.appendingPathComponent("llama-server").path) else {
+                throw NSError(domain: "JarvisSetup", code: 6,
+                              userInfo: [NSLocalizedDescriptionKey: "Archive ke andar 'llama-server' nahi mila."])
+            }
+            for entry in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
+                let target = staged.appendingPathComponent(entry.lastPathComponent)
+                if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                try fm.copyItem(at: entry, to: target)
+            }
+            return
+        }
         let wanted = dest.lastPathComponent
         let fm = FileManager.default
         var found: URL?
@@ -1769,6 +1870,7 @@ final class DownloadBridge: NSObject, URLSessionDownloadDelegate {
 
 struct SetupCentreView: View {
     @ObservedObject var manager: DownloadManager
+    @State private var permissionTick: Int = 0
 
     init(manager: DownloadManager) {
         self.manager = manager
@@ -1815,7 +1917,13 @@ struct SetupCentreView: View {
         }
         .background(background)
         .foregroundStyle(.white)
-        .onAppear { manager.refreshStates() }
+        .onAppear { manager.refreshStates(); permissionTick += 1 }
+        .onReceive(NotificationCenter.default.publisher(
+            for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Fresh permission re-read when Jay returns from Settings.
+            permissionTick += 1
+            manager.refreshStates()
+        }
         .alert(item: $manager.pendingConfirmation) { item in
             Alert(
                 title: Text("\(item.name) install karein?"),
@@ -1912,21 +2020,35 @@ struct SetupCentreView: View {
             Text("Microphone + Speech Recognition bina awaaz nahi chalegi. Accessibility dictation aur app control ke liye hai. ✓ = mil gaya, ✗ = nahi mila, ? = abhi pata nahi.")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.75))
-            HStack(spacing: 8) {
-                Image(systemName: "rectangle.inset.filled.and.person.filled")
-                    .foregroundStyle(.orange)
-                Text("Screen Recording abhi nahi mili hai — iske bina Jarvis screen par khuli video/photo ko 'ye wala' bolne par dekh nahi payega. Jarvis screen record karke kahin bhejta nahi; sirf usi pal dekhne ke liye hai jab tum bolo.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.85))
-                Spacer()
-                Button("Screen Recording settings kholo") {
-                    PermissionsHelper.openSettings(
-                        PermissionsHelper.screenRecordingSettingsURL)
+            // v0.9.9: fresh CGPreflightScreenCaptureAccess re-read
+            // (permissionTick forces redraw on appear/app-active).
+            // Granted = green line, NO false reminder.
+            if PermissionsHelper.screenRecordingGranted() {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(cyan)
+                    Text("Screen Recording mil gayi hai ✓ — 'ye wala' context kaam karega.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.9))
+                    Spacer()
                 }
-                .buttonStyle(HUDButtonStyle(cyan: cyan))
+                .id(permissionTick)
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: "rectangle.inset.filled.and.person.filled")
+                        .foregroundStyle(.orange)
+                    Text("Screen Recording abhi nahi mili hai — iske bina Jarvis screen par khuli video/photo ko 'ye wala' bolne par dekh nahi payega. Settings me on karne ke baad Jarvis ek baar restart karna pad sakta hai (macOS rule). Jarvis screen record karke kahin bhejta nahi.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Spacer()
+                    Button("Screen Recording settings kholo") {
+                        PermissionsHelper.openSettings(
+                            PermissionsHelper.screenRecordingSettingsURL)
+                    }
+                    .buttonStyle(HUDButtonStyle(cyan: cyan))
+                }
+                .id(permissionTick)
             }
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.75))
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(deepBlue.opacity(0.15)))
@@ -2062,6 +2184,14 @@ struct SetupCentreView: View {
                     .buttonStyle(HUDButtonStyle(cyan: cyan))
             }
             if item.id == "blueutil", state != .installed {
+                if let brew = DownloadManager.brewPath() {
+                    Button("Copy: brew install blueutil (Homebrew mil gaya)") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString("\(brew) install blueutil", forType: .string)
+                        manager.statusLine = "Copy ho gaya — Terminal me paste karke Enter dabao. Full path use kiya hai taaki 'command not found' na aaye. Phir Refresh dabao."
+                    }
+                    .buttonStyle(HUDButtonStyle(cyan: cyan))
+                }
                 Button("1. Copy Homebrew install command") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(
@@ -2070,10 +2200,14 @@ struct SetupCentreView: View {
                     manager.statusLine = "Homebrew command copy ho gaya — Terminal me paste karke Enter dabao (sirf agar Homebrew pehle se nahi hai)."
                 }
                 .buttonStyle(HUDButtonStyle(cyan: cyan))
-                Button("2. Copy: brew install blueutil") {
+                Button("2. Copy: brew PATH setup + install blueutil") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("brew install blueutil", forType: .string)
-                    manager.statusLine = "Copy ho gaya — Homebrew ke baad Terminal me paste karke Enter dabao, phir Jarvis restart karo."
+                    // 'command not found' fix: Apple Silicon brew lives
+                    // in /opt/homebrew/bin, not on PATH until shellenv.
+                    NSPasteboard.general.setString(
+                        "eval \"$(/opt/homebrew/bin/brew shellenv)\" && brew install blueutil",
+                        forType: .string)
+                    manager.statusLine = "Copy ho gaya — Homebrew install ke BAAD Terminal me paste karke Enter dabao. Ye PATH bhi fix karega ('command not found' wala issue). Phir Refresh dabao."
                 }
                 .buttonStyle(HUDButtonStyle(cyan: cyan))
             }

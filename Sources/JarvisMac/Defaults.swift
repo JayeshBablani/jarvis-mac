@@ -355,7 +355,7 @@ enum JarvisDefaults {
                 ing("world", "Mumbai local / station", "Ulhasnagar se Mumbai commute; bheed, late hona, audition daud."),
                 ing("world", "Superhero HQ (parody)", "Original HQ set/props; Marvel baatein, koi Marvel asset nahi."),
                 ing("world", "Multiverse portal", "Ek darwaza, kai Jay — sequel/Part 2-3 ke liye perfect."),
-                ing("world", "Villain lair (comedy)", "Ultron-mode monologue, par ghar ke kaam bhi karne hain."),
+                ing("world", "Villain lair (comedy)", "Villain monologue, par ghar ke kaam bhi karne hain."),
                 ing("world", "Audition room", "Actor struggle; casting wala, waiting room, 'kal bata denge'."),
                 ing("world", "Cafe / dhaba", "Dost ki planning, bill par ladai, waiter witness.")
             ],

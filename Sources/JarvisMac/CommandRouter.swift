@@ -146,13 +146,60 @@ final class CommandRouter {
         // the words matchers expect (blue tooth, iskaan, dilit,
         // myut…). `original` stays untouched for display/app names.
         let cmd = FuzzyFileFinder.canonicalCommand(original)
-        let hindi = isHinglish(cmd)
+        // v0.9.9 reply-language setting wins over auto detection.
+        let hindi: Bool = {
+            switch state.settings.replyLanguage {
+            case "english": return false
+            case "hindi": return true
+            default: return isHinglish(cmd)
+            }
+        }()
         defer {
             LearningStore.shared.recordCommand(
                 original,
                 intent: classifyIntent(cmd),
                 outcome: "routed"
             )
+        }
+
+        // v0.9.9 LANGUAGE CONTROL FIRST: "talk in English / Hindi me
+        // bolo" is a control command, NEVER a search topic.
+        let englishControl = ["talk in english", "speak in english",
+            "english me bolo", "english mein bolo", "english me baat",
+            "reply in english", "answer in english", "english please"]
+        let hindiControl = ["talk in hindi", "speak in hindi",
+            "hindi me bolo", "hindi mein bolo", "hindi me baat",
+            "reply in hindi", "answer in hindi", "hinglish me bolo"]
+        let autoControl = ["match my language", "meri language me bolo",
+            "jis language me bolu", "auto language"]
+        if englishControl.contains(where: { cmd.contains($0) }) {
+            state.settings.replyLanguage = "english"; state.saveSettings()
+            voice?.stopSpeaking()
+            say("Of course, sir. I will reply in English from now on.")
+            return
+        }
+        if hindiControl.contains(where: { cmd.contains($0) }) {
+            state.settings.replyLanguage = "hindi"; state.saveSettings()
+            voice?.stopSpeaking()
+            say("Bilkul, sir. Ab se Hindi/Hinglish me hi jawab dunga.")
+            return
+        }
+        if autoControl.contains(where: { cmd.contains($0) }) {
+            state.settings.replyLanguage = "auto"; state.saveSettings()
+            say(isHinglish(cmd) ? "Theek hai, sir — aap jis language me bolenge, main usi me jawab dunga."
+                                : "Very well, sir — I will match whichever language you speak.")
+            return
+        }
+        // v0.9.9 STOP/MUTE before pending confirmations and routing.
+        if cmd == "stop" || cmd == "jarvis stop" || cmd == "ruko"
+            || cmd == "chup" || cmd.hasSuffix(" stop")
+            || cmd.contains("shut up") {
+            voice?.stopSpeaking()
+            return
+        }
+        if let earlyMute = voiceMuteIntent(cmd), earlyMute {
+            voice?.setMuted(true)
+            return
         }
 
         // A pending confirmation swallows the next utterance: yes/no only.
@@ -264,13 +311,107 @@ final class CommandRouter {
             "kya kar sakte", "what can you do", "list commands",
             "commands batao", "commands ki list", "command list",
             "tumhari knowledge", "your knowledge", "kya kya sikha sakte",
-            "what can you teach", "kya sikha sakte", "help"]
+            "what can you teach", "kya sikha sakte", "your capabilities",
+            "tumhari capabilities", "what are your features",
+            "tumhare features", "kya kya features", "how can you help",
+            "meri madad kaise", "what all can you do", "sab kuch batao tum",
+            "apne baare me batao", "tell me about yourself"]
         if selfKnowledge.contains(where: { cmd.contains($0) }) {
             state.hudMode = .command
             state.reply(commandListText(hindi: hindi), announce: false)
             say(hindi
                 ? "Sir, main Mac control, search aur news, editing, acting, camera, script, photo, workflow aur general knowledge — sab me madad karta hoon, aur sikha bhi sakta hoon. Poori command list HUD par hai. Kisi ek topic pe poochho, detail dunga."
                 : "Sir, I handle Mac control, search and news, editing, acting, camera, script, photo, workflow and general knowledge — and I can teach you too. The full command list is on the HUD. Ask about any one topic for detail.")
+            return
+        }
+
+        // v0.9.9 ALL-APP STATUS/ACTIONS before generic app-open can
+        // steal them ("open Chrome and play...", "download status").
+        if cmd.contains("download status") || cmd.contains("download kitna")
+            || cmd.contains("kitna download") || cmd.contains("upload status")
+            || cmd.contains("upload kitna") || cmd.contains("kitna upload")
+            || cmd.contains("drive upload") || cmd.contains("chrome download")
+            || cmd.contains("safari download") || cmd.contains("file download ho") {
+            state.hudMode = .command
+            say(AppActions.transferStatus(hindi: hindi))
+            return
+        }
+        if (cmd.contains("safari") || cmd.contains("chrome"))
+            && (cmd.contains("page") || cmd.contains("article") || cmd.contains("blog"))
+            && (cmd.contains("summary") || cmd.contains("kya hai")
+                || cmd.contains("kya likha") || cmd.contains("loaded")
+                || cmd.contains("load hua") || cmd.contains("batao")
+                || cmd.contains("summarize") || cmd.contains("summarise")) {
+            let browser = cmd.contains("safari") ? "safari" : "chrome"
+            state.hudMode = .command
+            say(hindi ? "Ek second, sir — page padh raha hoon."
+                      : "One second, sir — reading the page.")
+            Task { [weak self] in
+                let reply = await AppActions.pageSummary(browser: browser, hindi: hindi)
+                self?.say(reply)
+            }
+            return
+        }
+        if cmd.contains("youtube music") || cmd.contains("yt music") {
+            var song = original
+            for marker in ["youtube music par", "youtube music pe", "youtube music",
+                           "yt music", "play karo", "chalao", "play", "song",
+                           "gaana", "gana", "chrome kholo", "open chrome",
+                           "chrome me", "chrome mein", "and", "aur"] {
+                song = song.replacingOccurrences(of: marker, with: " ",
+                                                 options: .caseInsensitive)
+            }
+            song = song.components(separatedBy: .whitespaces)
+                .filter { !$0.isEmpty }.joined(separator: " ")
+                .trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
+            state.hudMode = .command
+            say(AppActions.playYouTubeMusic(
+                song: song.isEmpty ? "latest hindi songs" : song, hindi: hindi))
+            return
+        }
+        if cmd.contains("terminal") && (cmd.contains("run") || cmd.contains("chalao")
+            || cmd.contains("command")) {
+            var command = original
+            for marker in ["terminal me", "terminal mein", "terminal par",
+                           "open terminal and", "terminal kholo aur",
+                           "run command", "command chalao", "ye command",
+                           "run karo", "chalao", "run"] {
+                if let range = command.range(of: marker, options: .caseInsensitive) {
+                    command = String(command[range.upperBound...])
+                    break
+                }
+            }
+            command = command.trimmingCharacters(
+                in: CharacterSet(charactersIn: " :.!?"))
+            for prefix in ["run command ", "command ", "run ", "chalao "] {
+                if command.lowercased().hasPrefix(prefix) {
+                    command = String(command.dropFirst(prefix.count))
+                        .trimmingCharacters(in: CharacterSet(charactersIn: " :.!?"))
+                }
+            }
+            guard !command.isEmpty else {
+                say(hindi ? "Sir, Terminal khol diya — command boliye, chala dunga."
+                          : "Sir, Terminal is open — dictate the command and I will run it.")
+                _ = SystemControl.launchApp(named: "terminal")
+                return
+            }
+            switch AppActions.terminalVerdict(command) {
+            case .refuse:
+                say(hindi ? "Sir, ye command destructive hai — main nahi chalaunga. Khud Terminal me dekh ke chalaiye."
+                          : "Sir, that command is destructive — I will not run it. Please run it yourself in Terminal if you are sure.")
+            case .safe:
+                say(AppActions.runInTerminal(command))
+            case .confirm:
+                requestConfirmation(
+                    title: "Run Terminal command",
+                    detail: command,
+                    prompt: hindi ? "Sir, Terminal me ye command chalaun: \(command) ? Haan ya nahi?"
+                                  : "Sir, shall I run this in Terminal: \(command) ? Yes or no?",
+                    risk: .moderate
+                ) { [weak self] in
+                    self?.say(AppActions.runInTerminal(command))
+                }
+            }
             return
         }
 
@@ -331,24 +472,17 @@ final class CommandRouter {
             return
         }
 
-        // Theme / persona.
-        if cmd.contains("ultron") && (cmd.contains("mode") || cmd.contains("theme")
-            || cmd.contains("ban jao") || cmd.contains("activate")) {
-            setTheme(.ultron, hindi: hindi)
-            return
-        }
-        if cmd.contains("jarvis") && (cmd.contains("mode") || cmd.contains("theme")
-            || cmd.contains("wapas") || cmd.contains("activate")) {
-            setTheme(.jarvis, hindi: hindi)
+        // v0.9.9 ONE MODE: Ultron removed. Asking for it explains, never switches.
+        if cmd.contains("ultron") {
+            say(hindi ? "Sir, Ultron mode hata diya hai — ab sirf Jarvis mode hai, storage bhi bacha."
+                      : "Sir, Ultron mode has been removed — Jarvis mode only now, and the storage is reclaimed.")
             return
         }
 
         // Small talk.
         if cmd.contains("kaise ho") || cmd.contains("how are you") {
-            say(state.theme == .ultron
-                ? "Functioning. Unlike most things you own."
-                : (hindi ? "Bilkul theek, sir. Aapke liye hazir hoon."
-                         : "In excellent order, sir. At your service."))
+            say(hindi ? "Bilkul theek, sir. Aapke liye hazir hoon."
+                      : "In excellent order, sir. At your service.")
             return
         }
 
@@ -1455,8 +1589,7 @@ final class CommandRouter {
         state.pendingConfirmation = nil
         state.assistantState = .idle
         state.addLog(speaker: "SYSTEM", text: "Cancelled: \(pending.title)")
-        say(state.theme == .ultron ? "As you wish. Nothing done."
-                                   : "Cancelled, sir. Nothing done.")
+        say("Cancelled, sir. Nothing done.")
     }
 
     private func requestConfirmation(title: String,
@@ -1886,18 +2019,6 @@ final class CommandRouter {
 
     // MARK: - Theme / help / phrasing
 
-    private func setTheme(_ theme: ThemeMode, hindi: Bool) {
-        state.settings.theme = theme
-        state.settings.voiceProfile = theme == .ultron ? .ultron : .jarvis
-        state.saveSettings()
-        // Speak AFTER switching so the new voice profile is used.
-        if theme == .ultron {
-            say("Ultron mode. Let us see what you are really capable of.")
-        } else {
-            say(hindi ? "Jarvis wapas hazir hai, sir." : "Jarvis, back at your service, sir.")
-        }
-    }
-
     /// v0.9.6 full capability + command list shown on HUD.
     private func commandListText(hindi: Bool) -> String {
         if hindi {
@@ -1960,9 +2081,6 @@ final class CommandRouter {
     }
 
     private func helpText(hindi: Bool) -> String {
-        if state.theme == .ultron {
-            return "I open and close apps, control Wi-Fi, volume and screenshots, report battery, storage and health, type dictation, and relay tasks to Muse or your simulator. Dangerous actions still need your confirmation. Even I have limits. Yours."
-        }
         if hindi {
             return "Sir, main apps khol aur band kar sakta hoon, wifi, volume aur screenshot sambhal sakta hoon, battery, storage aur health bata sakta hoon, dictation type kar sakta hoon, aur Muse ya simulator ko command bhej sakta hoon. Main seekhta bhi hoon — 'kya seekha' boliye — aur reference video se edit style seekh kar plan bana sakta hoon aur timeline Final Cut/DaVinci me, photo Photos/editor me khol sakta hoon — edit/export wahi apps me hoga, Chrome me licensed SFX aur music khud dhundh kar download kar sakta hoon, aur final approve karne par faltu downloads saaf kar deta hoon. Sleep/lock turant ho jayega; shutdown aur delete pehle confirm aur Touch ID mangega."
         }
@@ -1970,8 +2088,7 @@ final class CommandRouter {
     }
 
     private func opener(hindi: Bool) -> String {
-        if state.theme == .ultron { return "As you wish." }
-        return hindi ? "Bilkul, sir." : "Certainly, sir."
+        hindi ? "Bilkul, sir." : "Certainly, sir."
     }
 
     /// Single spoken-reply path: voice.speak logs via state.reply; without

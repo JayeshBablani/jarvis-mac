@@ -3,7 +3,7 @@
 #
 # Copyright (c) 2026 Jayesh Bablani. All rights reserved.
 # Proprietary — personal use only. See LICENSE.
-# Bundle ID: com.jayeshbablani.jarvis · Version: 0.9.8 (Resources/Info.plist)
+# Bundle ID: com.jayeshbablani.jarvis · Version: 0.9.9 (Resources/Info.plist)
 #
 # Signing: ./sign.sh signs as "Jayesh Bablani" (self-signed certificate in
 # the login Keychain, one-time setup in docs/SIGNING.md). If that identity
@@ -59,12 +59,12 @@ rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/JarvisMac"
 cp "Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
-# App icon (Info.plist CFBundleIconFile=AppIcon) + Ultron variant + menu-bar
+# App icon (Info.plist CFBundleIconFile=AppIcon) + menu-bar
 # template. Regenerate the .icns with iconutil on Mac if it is missing.
 if [ ! -f "Resources/AppIcon.icns" ] && [ -x "scripts/make-icon.sh" ]; then
   ./scripts/make-icon.sh || true; echo "WARNING: icon generation failed; app will use the generic icon."
 fi
-for icon in AppIcon.icns AppIconUltron.icns MenuBarIconTemplate.png \
+for icon in AppIcon.icns MenuBarIconTemplate.png \
             "MenuBarIconTemplate@1x.png" "MenuBarIconTemplate@3x.png"; do
   if [ -f "Resources/$icon" ]; then
     cp "Resources/$icon" "$APP_DIR/Contents/Resources/$icon"
@@ -107,7 +107,7 @@ for arg in ${@+"$@"}; do
 done
 
 echo ""
-echo "Done: $APP_DIR  (Jarvis 0.9.8, com.jayeshbablani.jarvis)"
+echo "Done: $APP_DIR  (Jarvis 0.9.9, com.jayeshbablani.jarvis)"
 echo "Verify authorship: codesign -dvv $APP_DIR   (look for Authority=Jayesh Bablani)"
 echo "First launch: right-click Jarvis.app > Open > Open (self-signed, not notarised)."
 echo "Then grant Microphone, Speech Recognition, Accessibility, and Full Disk Access when asked."

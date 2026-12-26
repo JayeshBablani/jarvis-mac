@@ -71,10 +71,10 @@ struct SettingsView: View {
                 Text("Hindi (India) — hi-IN").tag("hi-IN")
             }
 
-            Picker("Theme", selection: binding(\.theme)) {
-                ForEach(ThemeMode.allCases, id: \.self) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
+            Picker("Reply language", selection: binding(\.replyLanguage)) {
+                Text("Auto — match my language").tag("auto")
+                Text("English").tag("english")
+                Text("Hindi / Hinglish").tag("hindi")
             }
             .pickerStyle(.segmented)
 
@@ -92,12 +92,6 @@ struct SettingsView: View {
                 Text("Applies to the HUD and Setup window. Medium is the balanced default (body ~13pt, conversation 14pt).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-
-            Picker("Voice profile", selection: binding(\.voiceProfile)) {
-                ForEach(VoiceProfile.allCases, id: \.self) { profile in
-                    Text(profile.displayName).tag(profile)
-                }
             }
 
             // v0.9.3 ONE CONSTANT VOICE for everything (English +

@@ -348,14 +348,6 @@ struct HUDView: View {
                   : "Voice on hai (voice + text) — mute: Cmd+Option+M")
 
             Button {
-                state.settings.theme = theme == .jarvis ? .ultron : .jarvis
-                state.saveSettings()
-            } label: {
-                Image(systemName: theme == .jarvis ? "flame" : "atom")
-            }
-            .help(theme == .jarvis ? "Switch to Ultron theme" : "Switch to Jarvis theme")
-
-            Button {
                 openSettings()
             } label: {
                 Image(systemName: "gearshape")
@@ -932,7 +924,7 @@ struct HUDView: View {
         switch speaker {
         case "JAY": return Color(red: 0.55, green: 0.95, blue: 0.6)
         case "SYSTEM": return Color(red: 1.0, green: 0.8, blue: 0.25)
-        default: return theme.primary // JARVIS / ULTRON
+        default: return theme.primary // JARVIS
         }
     }
 
